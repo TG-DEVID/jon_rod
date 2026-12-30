@@ -1,0 +1,3286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Jon Rod: Apocalypse Rescue 3D</title>
+<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
+<style>
+  :root {
+    --amber: #ff8c38;
+    --cyan: #3df5ff;
+    --heal: #2eff8b;
+    --danger: #ff3b4e;
+    --bg-panel: rgba(12, 14, 18, 0.78);
+    --border-panel: rgba(255, 165, 95, 0.35);
+  }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #1b1210;
+    font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    color: #f4f6f8;
+  }
+  #game-container {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Screen Flash & Vignette */
+  #fx-vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 4;
+    background: radial-gradient(circle at center, transparent 58%, rgba(10, 5, 4, 0.55) 100%);
+  }
+  #damage-flash {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 5;
+    background: radial-gradient(circle at center, rgba(255, 40, 40, 0) 40%, rgba(255, 30, 45, 0.55) 100%);
+    opacity: 0;
+    transition: opacity 0.12s ease-out;
+  }
+  #heal-border {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 5;
+    box-shadow: inset 0 0 70px rgba(46, 255, 139, 0.28);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+  #heal-border.active {
+    opacity: 1;
+    animation: healScreenPulse 1.8s infinite ease-in-out;
+  }
+  @keyframes healScreenPulse {
+    0%, 100% { box-shadow: inset 0 0 55px rgba(46, 255, 139, 0.18); }
+    50% { box-shadow: inset 0 0 95px rgba(61, 245, 255, 0.35); }
+  }
+
+  /* HUD */
+  #hud {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 10;
+    display: none;
+  }
+  .hud-panel {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-panel);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border-radius: 10px;
+    padding: 12px 16px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+
+  /* Top Left */
+  #hud-top-left {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    min-width: 210px;
+  }
+  .hud-label {
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: #b7c0cc;
+    font-weight: 700;
+  }
+  #timer-val {
+    font-size: 34px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    font-variant-numeric: tabular-nums;
+    color: #fff;
+    line-height: 1.1;
+    text-shadow: 0 0 12px rgba(255, 140, 56, 0.4);
+  }
+  #timer-val.urgent {
+    color: var(--danger);
+    animation: urgentPulse 0.7s infinite;
+  }
+  @keyframes urgentPulse {
+    0%, 100% { opacity: 1; text-shadow: 0 0 16px rgba(255, 59, 78, 0.8); }
+    50% { opacity: 0.65; text-shadow: 0 0 4px rgba(255, 59, 78, 0.3); }
+  }
+  #level-title {
+    margin-top: 4px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--amber);
+    letter-spacing: 0.6px;
+  }
+
+  /* Top Right */
+  #hud-top-right {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    min-width: 235px;
+    text-align: right;
+  }
+  #dist-val {
+    font-size: 24px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: #ffffff;
+  }
+  .progress-track {
+    width: 100%;
+    height: 7px;
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 99px;
+    overflow: hidden;
+    margin: 6px 0 8px;
+  }
+  #dist-bar {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #ff7a2f, #ffd056, #3df5ff);
+    border-radius: 99px;
+    transition: width 0.1s linear;
+  }
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    color: #d6dde6;
+    margin-top: 2px;
+  }
+  .stat-row strong {
+    color: #fff;
+    font-variant-numeric: tabular-nums;
+  }
+  #citizens-val { color: var(--heal); }
+
+  /* Quick Buttons top center */
+  #hud-controls-mini {
+    position: absolute;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 8px;
+    pointer-events: auto;
+  }
+  .mini-btn {
+    background: rgba(15, 18, 24, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: #dfe6ee;
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    letter-spacing: 0.5px;
+    transition: all 0.15s ease;
+  }
+  .mini-btn:hover {
+    background: rgba(255, 140, 56, 0.28);
+    border-color: var(--amber);
+    color: #fff;
+  }
+
+  /* Bottom Center */
+  #hud-bottom {
+    position: absolute;
+    bottom: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(460px, calc(100vw - 32px));
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .bottom-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  #form-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 12px;
+    border-radius: 99px;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 1.1px;
+    text-transform: uppercase;
+    border: 1px solid rgba(255, 170, 90, 0.6);
+    background: rgba(255, 140, 56, 0.2);
+    color: #ffd3a8;
+    transition: all 0.25s ease;
+  }
+  #form-badge.tworod {
+    border-color: rgba(46, 255, 139, 0.8);
+    background: rgba(46, 255, 139, 0.18);
+    color: #7dffb8;
+    box-shadow: 0 0 14px rgba(46, 255, 139, 0.35);
+  }
+  #form-badge.transforming {
+    border-color: rgba(61, 245, 255, 0.85);
+    background: rgba(61, 245, 255, 0.2);
+    color: #aef9ff;
+  }
+  #form-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--amber);
+    box-shadow: 0 0 8px var(--amber);
+  }
+  #form-badge.tworod #form-dot {
+    background: var(--heal);
+    box-shadow: 0 0 8px var(--heal);
+  }
+  #speed-readout {
+    font-size: 12px;
+    color: #b7c0cc;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Health Bar */
+  .hp-wrap {
+    position: relative;
+    height: 22px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+  }
+  #hp-bar {
+    height: 100%;
+    width: 100%;
+    background: linear-gradient(90deg, #ff3e4e, #ff963a, #42e883);
+    transition: width 0.12s linear;
+  }
+  .hp-wrap.healing {
+    border-color: var(--heal);
+    box-shadow: 0 0 16px rgba(46, 255, 139, 0.55);
+    animation: hpHealPulse 0.9s infinite ease-in-out;
+  }
+  .hp-wrap.healing #hp-bar {
+    background: linear-gradient(90deg, #16c96c, #2eff8b, #61fff4);
+  }
+  @keyframes hpHealPulse {
+    0%, 100% { box-shadow: 0 0 8px rgba(46, 255, 139, 0.4); }
+    50% { box-shadow: 0 0 22px rgba(46, 255, 139, 0.85); }
+  }
+  #hp-text {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.8px;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  }
+
+  /* Explosion Charges */
+  .charges-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .charges-pips {
+    display: flex;
+    gap: 7px;
+    flex: 1;
+  }
+  .charge-pip {
+    position: relative;
+    flex: 1;
+    height: 12px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 170, 90, 0.35);
+    overflow: hidden;
+  }
+  .charge-pip-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #ff5e1a, #ffc43d);
+    box-shadow: 0 0 10px rgba(255, 138, 43, 0.7);
+    transition: width 0.08s linear;
+  }
+  .charge-pip.full .charge-pip-fill {
+    width: 100% !important;
+  }
+  .charge-pip.charging .charge-pip-fill {
+    background: rgba(255, 165, 70, 0.45);
+    box-shadow: none;
+  }
+  .key-hints {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: #9aa5b5;
+    padding-top: 2px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .key-hints kbd {
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 4px;
+    padding: 1px 5px;
+    color: #fff;
+    font-family: inherit;
+    font-weight: 700;
+    font-size: 10px;
+  }
+
+  /* Floating Toast Messages */
+  #toast-container {
+    position: fixed;
+    top: 86px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 15;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .toast {
+    padding: 8px 18px;
+    border-radius: 99px;
+    font-size: 14px;
+    font-weight: 800;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    background: rgba(15, 18, 24, 0.86);
+    border: 1px solid var(--amber);
+    color: #fff;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+    animation: toastAnim 1.7s forwards ease-out;
+  }
+  .toast.good { border-color: var(--heal); color: #8dffbe; }
+  .toast.info { border-color: var(--cyan); color: #9df8ff; }
+  .toast.warn { border-color: var(--danger); color: #ff99a4; }
+  @keyframes toastAnim {
+    0% { opacity: 0; transform: translateY(14px) scale(0.92); }
+    15% { opacity: 1; transform: translateY(0) scale(1); }
+    80% { opacity: 1; transform: translateY(-6px) scale(1); }
+    100% { opacity: 0; transform: translateY(-22px) scale(0.95); }
+  }
+
+  /* Overlay Screens */
+  .overlay-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: radial-gradient(circle at center, rgba(28, 16, 12, 0.72), rgba(8, 8, 12, 0.92));
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+  .overlay-screen.hidden {
+    display: none;
+  }
+  .card {
+    width: min(680px, 100%);
+    background: rgba(16, 18, 24, 0.92);
+    border: 1px solid rgba(255, 150, 75, 0.45);
+    border-radius: 16px;
+    padding: 30px 34px;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.7), 0 0 40px rgba(255, 120, 45, 0.14);
+    text-align: center;
+  }
+  .game-subtitle {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 3px;
+    color: var(--cyan);
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .game-title {
+    font-size: clamp(28px, 4.5vw, 44px);
+    font-weight: 900;
+    line-height: 1.08;
+    letter-spacing: 0.5px;
+    background: linear-gradient(180deg, #ffffff 10%, #cfd8e3 55%, #ff9b4a 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 12px;
+  }
+  .lead {
+    color: #c7d0db;
+    font-size: 14.5px;
+    line-height: 1.55;
+    margin-bottom: 20px;
+  }
+  .info-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    text-align: left;
+    margin-bottom: 22px;
+  }
+  @media (max-width: 600px) {
+    .info-grid { grid-template-columns: 1fr; }
+    .card { padding: 22px 18px; }
+  }
+  .info-box {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+    padding: 13px 15px;
+  }
+  .info-box h3 {
+    font-size: 13px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+    color: var(--amber);
+  }
+  .info-box.cyan h3 { color: var(--heal); }
+  .info-box ul {
+    list-style: none;
+    font-size: 12.5px;
+    color: #cfd7e0;
+    line-height: 1.65;
+  }
+  .controls-strip {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px 18px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    margin-bottom: 24px;
+    font-size: 12.5px;
+    color: #dde4ec;
+  }
+  .controls-strip kbd {
+    background: rgba(255, 140, 56, 0.22);
+    border: 1px solid rgba(255, 155, 75, 0.6);
+    border-radius: 5px;
+    padding: 2px 7px;
+    font-family: inherit;
+    font-weight: 800;
+    color: #fff;
+    margin-right: 4px;
+  }
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: linear-gradient(135deg, #ff7b29, #ff4b2b);
+    color: #fff;
+    border: none;
+    border-radius: 10px;
+    padding: 14px 34px;
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    cursor: pointer;
+    box-shadow: 0 10px 26px rgba(255, 92, 43, 0.4);
+    transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+  }
+  .btn-primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 32px rgba(255, 108, 48, 0.55);
+    filter: brightness(1.08);
+  }
+  .btn-primary:active {
+    transform: translateY(0);
+  }
+  .btn-secondary {
+    background: rgba(255, 255, 255, 0.09);
+    color: #eef3f8;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 10px;
+    padding: 12px 24px;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    cursor: pointer;
+    margin-left: 10px;
+    transition: all 0.15s ease;
+  }
+  .btn-secondary:hover {
+    background: rgba(255, 255, 255, 0.18);
+  }
+
+  /* Stats Summary Grid */
+  .stats-summary {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin: 20px 0 24px;
+  }
+  @media (max-width: 560px) {
+    .stats-summary { grid-template-columns: repeat(2, 1fr); }
+  }
+  .summary-item {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+    padding: 12px 8px;
+  }
+  .summary-item .val {
+    font-size: 22px;
+    font-weight: 800;
+    color: #fff;
+    margin-bottom: 2px;
+  }
+  .summary-item .lbl {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: #9eabb9;
+  }
+</style>
+</head>
+<body>
+
+<div id="game-container"></div>
+<div id="fx-vignette"></div>
+<div id="damage-flash"></div>
+<div id="heal-border"></div>
+<div id="toast-container"></div>
+
+<!-- HUD -->
+<div id="hud">
+  <div id="hud-top-left" class="hud-panel">
+    <div class="hud-label">Extraction Timer</div>
+    <div id="timer-val">5:00</div>
+    <div id="level-title">LEVEL 1 — OUTSKIRTS HIGHWAY</div>
+  </div>
+
+  <div id="hud-controls-mini">
+    <button id="btn-pause" class="mini-btn" title="Pause (P)">PAUSE [P]</button>
+    <button id="btn-mute" class="mini-btn" title="Toggle Sound">SFX: ON</button>
+  </div>
+
+  <div id="hud-top-right" class="hud-panel">
+    <div class="hud-label">Safe Zone Distance</div><div id="coin-hud" style="color:#ffd45c;font-weight:900;font-size:19px">◈ 0 COINS</div>
+    <div id="dist-val">0m / 600m</div>
+    <div class="progress-track"><div id="dist-bar"></div></div>
+    <div class="stat-row">
+      <span>Citizens Rescued</span>
+      <strong id="citizens-val">0 / 12</strong>
+    </div>
+    <div class="stat-row">
+      <span>Score</span>
+      <strong id="score-val">0</strong>
+    </div>
+  </div>
+
+  <div id="hud-bottom" class="hud-panel">
+    <div class="bottom-header">
+      <div id="form-badge"><span id="form-dot"></span><span id="form-text">HUMANOID FORM</span></div>
+      <div id="speed-readout">MAX 160 m/min</div>
+    </div>
+
+    <div id="hp-wrap" class="hp-wrap">
+      <div id="hp-bar"></div>
+      <div id="hp-text">HP 100 / 100</div>
+    </div>
+
+    <div class="charges-row">
+      <span class="hud-label">Explosion Charges</span>
+      <div class="charges-pips" id="charge-pips">
+        <div class="charge-pip"><div class="charge-pip-fill"></div></div>
+        <div class="charge-pip"><div class="charge-pip-fill"></div></div>
+        <div class="charge-pip"><div class="charge-pip-fill"></div></div>
+        <div class="charge-pip"><div class="charge-pip-fill"></div></div>
+        <div class="charge-pip"><div class="charge-pip-fill"></div></div>
+      </div>
+    </div>
+
+    <div class="key-hints">
+      <span><kbd>WASD</kbd>/<kbd>Arrows</kbd> Move</span>
+      <span><kbd>Shift</kbd>/<kbd>T</kbd> Transform</span>
+      <span><kbd>Space</kbd> Jump · <kbd>E</kbd>/<kbd>F</kbd> Blast</span>
+      <span><kbd>P</kbd> Pause</span>
+    </div>
+  </div>
+</div>
+
+<!-- Start Screen -->
+<div id="screen-start" class="overlay-screen">
+  <div class="card">
+    <div class="game-subtitle">3D Procedural Action-Survival</div>
+    <h1 class="game-title">JON ROD:<br>APOCALYPSE RESCUE 3D</h1>
+    <p class="lead">
+      Sprint down a 600-meter ruined highway before the 5:00 countdown expires. Rescue trapped citizens, blast through zombie swarms, and shift into your indestructible chrome <strong>Two-Rod Form</strong> to vanish from the horde and regenerate health.
+    </p>
+
+    <div class="info-grid">
+      <div class="info-box">
+        <h3>Humanoid Form (Combat &amp; Rescue)</h3>
+        <ul>
+          <li>&bull; Fast sprint speed (<strong>160 m/min</strong>)</li>
+          <li>&bull; Trigger fiery shockwave explosions (Max 5 charges)</li>
+          <li>&bull; Rescue citizens for bonus score &amp; +1 charge</li>
+          <li>&bull; Vulnerable: zombies lock on and chase you</li>
+        </ul>
+      </div>
+      <div class="info-box cyan">
+        <h3>Two-Rod Form (Stealth &amp; Heal)</h3>
+        <ul>
+          <li>&bull; Slow chrome hover glide (<strong>25 m/min</strong>)</li>
+          <li>&bull; <strong>Invincible</strong> &amp; invisible to zombies</li>
+          <li>&bull; Continuously regenerates HP while active</li>
+          <li>&bull; Cannot explode zombies or rescue citizens</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="controls-strip">
+      <span><kbd>W A S D</kbd> / <kbd>Arrows</kbd> Drive &amp; Steer</span>
+      <span><kbd>Shift</kbd> / <kbd>T</kbd> Transform</span>
+      <span><kbd>Space</kbd> / <kbd>E</kbd> Shockwave Blast</span>
+      <span><kbd>P</kbd> Pause</span>
+    </div>
+
+    <button id="btn-start" class="btn-primary">Deploy To Highway</button><button class="btn-secondary" id="shop-start">Upgrade Lab</button><div id="cg-banner-slot"></div>
+  </div>
+</div>
+
+<!-- Pause Screen -->
+<div id="screen-pause" class="overlay-screen hidden">
+  <div class="card" style="max-width: 440px;">
+    <div class="game-subtitle">Mission Suspended</div>
+    <h2 class="game-title" style="font-size: 34px;">PAUSED</h2>
+    <p class="lead">Take a breather. The Safe Zone awaits down the highway.</p>
+    <div>
+      <button id="btn-resume" class="btn-primary">Resume</button>
+      <button id="btn-restart-pause" class="btn-secondary">Restart</button>
+    </div>
+  </div>
+</div>
+
+<!-- Level Complete Screen -->
+<div id="screen-level" class="overlay-screen hidden">
+  <div class="card">
+    <div class="game-subtitle" style="color: var(--heal);">Safe Zone Breached</div>
+    <h2 id="level-complete-heading" class="game-title">SECTOR CLEARED!</h2>
+    <p id="level-complete-desc" class="lead">You reached the extraction gate in time. Prepare for heavier resistance ahead.</p>
+
+    <div class="stats-summary">
+      <div class="summary-item">
+        <div class="val" id="lc-time">1:15</div>
+        <div class="lbl">Time Left</div>
+      </div>
+      <div class="summary-item">
+        <div class="val" id="lc-citizens" style="color: var(--heal);">0 / 12</div>
+        <div class="lbl">Rescued</div>
+      </div>
+      <div class="summary-item">
+        <div class="val" id="lc-kills" style="color: var(--amber);">0</div>
+        <div class="lbl">Zombies Blasted</div>
+      </div>
+      <div class="summary-item">
+        <div class="val" id="lc-score">0</div>
+        <div class="lbl">Total Score</div>
+      </div>
+    </div>
+
+    <div id="double-level"></div><button id="shop-level" class="btn-secondary">Upgrade Lab</button><button id="btn-next-level" class="btn-primary">Proceed to Next Sector</button><div id="cg-banner-level"></div>
+  </div>
+</div>
+
+<!-- Game Over / Victory Screen -->
+<div id="screen-end" class="overlay-screen hidden">
+  <div class="card">
+    <div id="end-subtitle" class="game-subtitle">Mission Failed</div>
+    <h2 id="end-title" class="game-title">GAME OVER</h2>
+    <p id="end-desc" class="lead">Jon Rod fell before reaching the Safe Zone.</p>
+
+    <div class="stats-summary">
+      <div class="summary-item">
+        <div class="val" id="end-level">1 / 3</div>
+        <div class="lbl">Sector Reached</div>
+      </div>
+      <div class="summary-item">
+        <div class="val" id="end-citizens" style="color: var(--heal);">0</div>
+        <div class="lbl">Total Rescued</div>
+      </div>
+      <div class="summary-item">
+        <div class="val" id="end-kills" style="color: var(--amber);">0</div>
+        <div class="lbl">Zombies Blasted</div>
+      </div>
+      <div class="summary-item">
+        <div class="val" id="end-score">0</div>
+        <div class="lbl">Final Score</div>
+      </div>
+    </div>
+
+    <div id="double-end"></div><button id="shop-end" class="btn-secondary">Upgrade Lab</button><button id="btn-play-again" class="btn-primary">Play Again</button><div id="cg-banner-end"></div>
+  </div>
+</div>
+
+<div id="shop-modal" class="overlay-screen hidden"><div class="card" style="max-width:560px"><div class="game-subtitle">Chrome Engineering Division</div><h2 class="game-title">UPGRADE LAB</h2><p class="lead">Balance: <b id="shop-balance" style="color:#ffd45c">0</b> coins</p><div id="shop-items"></div><button id="shop-close" class="btn-secondary">Close</button><div id="cg-banner-shop"></div></div></div><div id="revive-modal" class="overlay-screen hidden"><div class="card" style="max-width:460px"><div class="game-subtitle">Emergency Recovery</div><h2 class="game-title">REVIVE NOW</h2><p class="lead">Restore 100% HP, 3 seconds invincibility and +2 charges.</p><div id="revive-count" style="font-size:42px;color:#ffd45c">6</div><button id="revive-ad" class="btn-primary">REVIVE NOW (Watch Ad)</button><button id="revive-skip" class="btn-secondary">Skip / Give Up</button></div></div><div id="ad-preview" class="overlay-screen hidden"><div class="card"><h2 class="game-title">AD BREAK</h2><p class="lead">Local ad preview — processing reward…</p></div></div>
+<!-- Three.js loader: use a bundled ./three.min.js when present; otherwise fall back to pinned online mirrors. -->
+<script>
+window.__jonRodThreeReady = (async function () {
+  const sources = [
+    './three.min.js',
+    'https://cdn.jsdelivr.net/npm/three@0.148.0/build/three.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/three.js/0.148.0/three.min.js'
+  ];
+  let lastError = null;
+  for (const src of sources) {
+    try {
+      await new Promise((resolve, reject) => {
+        const tag = document.createElement('script');
+        tag.src = src;
+        tag.onload = () => resolve();
+        tag.onerror = () => { tag.remove(); reject(new Error('Could not load ' + src)); };
+        document.head.appendChild(tag);
+      });
+      if (window.THREE) return true;
+      lastError = new Error('Three.js loaded without a global THREE object');
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError || new Error('Three.js could not be loaded');
+})();
+</script>
+
+<script>
+window.__jonRodThreeReady.then(() => {
+(() => {
+  'use strict';
+
+  if (typeof THREE === 'undefined') {
+    alert('Failed to load Three.js from CDN. Please check your internet connection and reload.');
+    return;
+  }
+
+  // =========================================================================
+  // CONSTANTS & LEVEL DEFINITIONS
+  // =========================================================================
+  const HIGHWAY_LENGTH = 600;
+  const ROAD_HALF_WIDTH = 9.0;
+  const PLAYER_BOUND_X = 8.1;
+  const LEVEL_TIME_SECONDS = 300; // 5:00
+
+  // Exact prompt speeds (meters per second)
+  const HUMANOID_SPEED_FWD = 300 / 60; // 2.6667 m/s (160 m/min)
+  const HUMANOID_SPEED_LAT = 6.5;      // Crisp lane dodging
+  const HUMANOID_SPEED_BACK = 2.0;
+  const TWOROD_SPEED_FWD = 35 / 60;    // 0.4167 m/s (25 m/min)
+  const TWOROD_SPEED_LAT = 1.65;
+  const TWOROD_SPEED_BACK = 0.35;
+
+  const TRANSFORM_DURATION = 0.40;     // ~0.4s smooth procedural transition
+  let MAX_CHARGES = 5;
+  let CHARGE_RECHARGE_SEC = 15.0;
+  let EXPLOSION_RADIUS = 11.5;
+  const RESCUE_RADIUS = 3.2;
+  const HEAL_PER_SECOND = 14.0;
+
+  const LEVELS = [
+    {
+      index: 0,
+      name: 'Outskirts Highway',
+      subtitle: 'LEVEL 1 — OUTSKIRTS HIGHWAY',
+      skyTop: '#2c2233',
+      skyMid: '#7d4d3a',
+      skyHorizon: '#e87e3c',
+      fogColor: 0x764c3c,
+      fogDensity: 0.0135,
+      sunColor: 0xffa45b,
+      walkers: 44,
+      runners: 0,
+      armored: 0,
+      cars: 15,
+      citizens: 12,
+      buildingHeightRange: [9, 22],
+      introNote: 'Standard walkers ahead. Wide highway lanes and many stranded citizens.'
+    },
+    {
+      index: 1,
+      name: 'Broken Overpass',
+      subtitle: 'LEVEL 2 — BROKEN OVERPASS',
+      skyTop: '#241724',
+      skyMid: '#733a2c',
+      skyHorizon: '#e05b2b',
+      fogColor: 0x67392e,
+      fogDensity: 0.0155,
+      sunColor: 0xff7b3d,
+      walkers: 44,
+      runners: 26,
+      armored: 0,
+      cars: 24,
+      citizens: 10,
+      buildingHeightRange: [12, 30],
+      introNote: 'Faster crimson Runner zombies detected along with heavier vehicle roadblocks!'
+    },
+    {
+      index: 2,
+      name: 'City Center',
+      subtitle: 'LEVEL 3 — CITY CENTER',
+      skyTop: '#16111c',
+      skyMid: '#592926',
+      skyHorizon: '#d94826',
+      fogColor: 0x4f2724,
+      fogDensity: 0.017,
+      sunColor: 0xff5a2c,
+      walkers: 42,
+      runners: 32,
+      armored: 18,
+      cars: 31,
+      citizens: 10,
+      buildingHeightRange: [22, 48],
+      introNote: 'Heavy swarms and massive Armored Zombies (require 2 explosions to destroy)!'
+    }
+  ];
+
+  // =========================================================================
+  // SYNTHESIZED SOUND ENGINE (WEB AUDIO API)
+  // =========================================================================
+  class SoundEngine {
+    constructor() {
+      this.ctx = null;
+      this.muted = false;
+      this.healOsc1 = null;
+      this.healOsc2 = null;
+      this.healGain = null;
+      this.noiseBuffer = null;
+    }
+
+    init() {
+      if (this.ctx) {
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        return;
+      }
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      this.ctx = new AudioCtx();
+
+      // Pre-generate white noise buffer for explosions & sparks
+      const len = this.ctx.sampleRate * 1.5;
+      this.noiseBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = this.noiseBuffer.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+
+      // Setup continuous healing hum nodes
+      this.healGain = this.ctx.createGain();
+      this.healGain.gain.value = 0.0001;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 520;
+
+      this.healOsc1 = this.ctx.createOscillator();
+      this.healOsc1.type = 'sine';
+      this.healOsc1.frequency.value = 174;
+
+      this.healOsc2 = this.ctx.createOscillator();
+      this.healOsc2.type = 'triangle';
+      this.healOsc2.frequency.value = 261.6;
+
+      this.healOsc1.connect(filter);
+      this.healOsc2.connect(filter);
+      filter.connect(this.healGain);
+      this.healGain.connect(this.ctx.destination);
+
+      this.healOsc1.start();
+      this.healOsc2.start();
+    }
+
+    setMuted(m) {
+      this.muted = m;
+      if (m) this.setHealingHum(false, false);
+    }
+
+    setHealingHum(active, activelyHealing) {
+      if (!this.ctx || !this.healGain) return;
+      const now = this.ctx.currentTime;
+      const target = (!this.muted && active) ? (activelyHealing ? 0.065 : 0.03) : 0.0001;
+      this.healGain.gain.setTargetAtTime(target, now, 0.12);
+      if (active && !this.muted) {
+        const mod = activelyHealing ? 1.0 + Math.sin(now * 6) * 0.03 : 1.0;
+        this.healOsc1.frequency.setTargetAtTime(174 * mod, now, 0.08);
+        this.healOsc2.frequency.setTargetAtTime((activelyHealing ? 348 : 261.6) * mod, now, 0.08);
+      }
+    }
+
+    playTransform(toHumanoid) {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+
+      const osc = this.ctx.createOscillator();
+      const osc2 = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'sawtooth';
+      osc2.type = 'triangle';
+      const fStart = toHumanoid ? 180 : 640;
+      const fEnd = toHumanoid ? 680 : 170;
+      osc.frequency.setValueAtTime(fStart, now);
+      osc.frequency.exponentialRampToValueAtTime(fEnd, now + 0.36);
+
+      osc2.frequency.setValueAtTime(fStart * 1.5, now);
+      osc2.frequency.exponentialRampToValueAtTime(fEnd * 2.02, now + 0.36);
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(toHumanoid ? 900 : 1500, now);
+      filter.frequency.exponentialRampToValueAtTime(toHumanoid ? 2600 : 600, now + 0.36);
+      filter.Q.value = 3.5;
+
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.18, now + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+
+      osc.connect(filter);
+      osc2.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc2.start(now);
+      osc.stop(now + 0.44);
+      osc2.stop(now + 0.44);
+
+      const clink = this.ctx.createOscillator();
+      const cGain = this.ctx.createGain();
+      clink.type = 'sine';
+      clink.frequency.setValueAtTime(toHumanoid ? 1240 : 880, now + 0.28);
+      clink.frequency.exponentialRampToValueAtTime(toHumanoid ? 1860 : 520, now + 0.42);
+      cGain.gain.setValueAtTime(0.001, now + 0.27);
+      cGain.gain.linearRampToValueAtTime(0.12, now + 0.29);
+      cGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+      clink.connect(cGain);
+      cGain.connect(this.ctx.destination);
+      clink.start(now + 0.27);
+      clink.stop(now + 0.46);
+    }
+
+    playExplosion() {
+      if (this.muted || !this.ctx || !this.noiseBuffer) return;
+      const now = this.ctx.currentTime;
+
+      const sub = this.ctx.createOscillator();
+      const subGain = this.ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(140, now);
+      sub.frequency.exponentialRampToValueAtTime(28, now + 0.55);
+      subGain.gain.setValueAtTime(0.42, now);
+      subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+      sub.connect(subGain);
+      subGain.connect(this.ctx.destination);
+      sub.start(now);
+      sub.stop(now + 0.62);
+
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(2200, now);
+      filter.frequency.exponentialRampToValueAtTime(160, now + 0.85);
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(0.32, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(this.ctx.destination);
+      noise.start(now);
+      noise.stop(now + 0.92);
+    }
+
+    playArmorClang() {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(920, now);
+      osc.frequency.exponentialRampToValueAtTime(340, now + 0.22);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.25);
+    }
+
+    playZombieHit() {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(150, now);
+      osc.frequency.exponentialRampToValueAtTime(48, now + 0.22);
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 500;
+      gain.gain.setValueAtTime(0.26, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.25);
+    }
+
+    playRescue() {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((freq, idx) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        const t = now + idx * 0.065;
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(0.16, t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.3);
+      });
+    }
+
+    playDenied() {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(180, now);
+      osc.frequency.setValueAtTime(140, now + 0.07);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.17);
+    }
+
+    playVictory() {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const notes = [392.0, 523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((f, i) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        const t = now + i * 0.09;
+        osc.frequency.setValueAtTime(f, t);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(0.16, t + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.52);
+      });
+    }
+  }
+
+  const sfx = new SoundEngine();
+
+  // =========================================================================
+  // PROCEDURAL TEXTURE GENERATORS
+  // =========================================================================
+  function setSRGB(tex) {
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    else if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+  }
+
+  function createAsphaltTexture() {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 512;
+    const ctx = c.getContext('2d');
+
+    ctx.fillStyle = '#232428';
+    ctx.fillRect(0, 0, 512, 512);
+
+    for (let i = 0; i < 6500; i++) {
+      const x = Math.random() * 512;
+      const y = Math.random() * 512;
+      const shade = 25 + Math.floor(Math.random() * 28);
+      ctx.fillStyle = `rgb(${shade},${shade},${shade + 2})`;
+      ctx.fillRect(x, y, 2, 2);
+    }
+    ctx.fillStyle = 'rgba(12,12,14,0.28)';
+    [65, 195, 315, 445].forEach(x => ctx.fillRect(x - 14, 0, 28, 512));
+
+    ctx.fillStyle = '#d4b86a';
+    ctx.fillRect(14, 0, 8, 512);
+    ctx.fillRect(490, 0, 8, 512);
+
+    ctx.fillStyle = '#d89b2b';
+    ctx.fillRect(247, 0, 6, 512);
+    ctx.fillRect(259, 0, 6, 512);
+
+    ctx.fillStyle = '#cfd3d8';
+    for (let y = 20; y < 512; y += 128) {
+      ctx.fillRect(128, y, 7, 68);
+      ctx.fillRect(377, y, 7, 68);
+    }
+
+    ctx.strokeStyle = 'rgba(10, 10, 12, 0.7)';
+    ctx.lineWidth = 2;
+    for (let k = 0; k < 10; k++) {
+      ctx.beginPath();
+      let cx = Math.random() * 512;
+      let cy = Math.random() * 512;
+      ctx.moveTo(cx, cy);
+      for (let s = 0; s < 6; s++) {
+        cx += (Math.random() - 0.5) * 44;
+        cy += (Math.random() - 0.5) * 44;
+        ctx.lineTo(cx, cy);
+      }
+      ctx.stroke();
+    }
+
+    // Subtle oil stains, worn tire scuffs and aggregate flecks add scale to the road.
+    for (let i = 0; i < 22; i++) {
+      const x = Math.random() * 512, y = Math.random() * 512;
+      const rx = 5 + Math.random() * 20, ry = 2 + Math.random() * 9;
+      const stain = ctx.createRadialGradient(x, y, 1, x, y, rx);
+      stain.addColorStop(0, 'rgba(5,7,11,0.22)');
+      stain.addColorStop(1, 'rgba(5,7,11,0)');
+      ctx.fillStyle = stain;
+      ctx.save(); ctx.translate(x, y); ctx.scale(1, ry / rx); ctx.fillRect(-rx, -rx, rx * 2, rx * 2); ctx.restore();
+    }
+    for (let i = 0; i < 1700; i++) {
+      const v = 70 + Math.floor(Math.random() * 65);
+      ctx.fillStyle = `rgba(${v},${v},${v + 3},${Math.random() * 0.12})`;
+      ctx.fillRect(Math.random() * 512, Math.random() * 512, 1, 1);
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(1, 34);
+    tex.anisotropy = 8;
+    setSRGB(tex);
+    return tex;
+  }
+
+  function createBuildingTexture() {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 512;
+    const ctx = c.getContext('2d');
+
+    ctx.fillStyle = '#383333';
+    ctx.fillRect(0, 0, 256, 512);
+
+    for (let i = 0; i < 1600; i++) {
+      const shade = 40 + Math.floor(Math.random() * 28);
+      ctx.fillStyle = `rgb(${shade + 4},${shade},${shade})`;
+      ctx.fillRect(Math.random() * 256, Math.random() * 512, 4, 4);
+    }
+
+    for (let row = 0; row < 12; row++) {
+      for (let col = 0; col < 5; col++) {
+        const x = 18 + col * 46;
+        const y = 18 + row * 40;
+        const lit = Math.random() < 0.08;
+        ctx.fillStyle = lit ? '#a86432' : (Math.random() < 0.35 ? '#161416' : '#252830');
+        ctx.fillRect(x, y, 30, 24);
+        ctx.strokeStyle = '#1e1b1b';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x, y, 30, 24);
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    setSRGB(tex);
+    return tex;
+  }
+
+  function createSkyTexture(top, mid, horizon) {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    const grad = ctx.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0.0, top);
+    grad.addColorStop(0.45, mid);
+    grad.addColorStop(0.68, horizon);
+    grad.addColorStop(1.0, '#2a1a16');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 256);
+
+    for (let i = 0; i < 18; i++) {
+      const y = 70 + Math.random() * 90;
+      const g2 = ctx.createRadialGradient(
+        Math.random() * 512, y, 10,
+        Math.random() * 512, y, 140
+      );
+      g2.addColorStop(0, 'rgba(255, 160, 95, 0.14)');
+      g2.addColorStop(1, 'rgba(255, 160, 95, 0)');
+      ctx.fillStyle = g2;
+      ctx.fillRect(0, 0, 512, 256);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.mapping = THREE.EquirectangularReflectionMapping;
+    setSRGB(tex);
+    return tex;
+  }
+
+  function createSafeZoneBannerTexture() {
+    const c = document.createElement('canvas');
+    c.width = 1024;
+    c.height = 192;
+    const ctx = c.getContext('2d');
+
+    ctx.fillStyle = '#091f1d';
+    ctx.fillRect(0, 0, 1024, 192);
+
+    ctx.fillStyle = '#2eff8b';
+    ctx.fillRect(0, 0, 1024, 14);
+    ctx.fillRect(0, 178, 1024, 14);
+
+    ctx.font = '900 92px Segoe UI, Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = '#2eff8b';
+    ctx.shadowBlur = 24;
+    ctx.fillStyle = '#d6ffea';
+    ctx.fillText('SAFE ZONE  •  600M', 512, 98);
+
+    const tex = new THREE.CanvasTexture(c);
+    setSRGB(tex);
+    return tex;
+  }
+
+  // =========================================================================
+  // THREE.JS SETUP
+  // =========================================================================
+  const container = document.getElementById('game-container');
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 900 ? 1.5 : 1.85));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.22;
+  if (THREE.SRGBColorSpace && 'outputColorSpace' in renderer) renderer.outputColorSpace = THREE.SRGBColorSpace;
+  else if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
+  container.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 420);
+
+  const pmremGen = new THREE.PMREMGenerator(renderer);
+  let currentEnvRT = null;
+
+  // Lights
+  const hemiLight = new THREE.HemisphereLight(0xffc18c, 0x293044, 1.18);
+  scene.add(hemiLight);
+
+  const sunLight = new THREE.DirectionalLight(0xffad70, 2.45);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.set(window.innerWidth < 900 ? 1024 : 2048, window.innerWidth < 900 ? 1024 : 2048);
+  sunLight.shadow.camera.near = 2;
+  sunLight.shadow.camera.far = 120;
+  const d = 32;
+  sunLight.shadow.camera.left = -d;
+  sunLight.shadow.camera.right = d;
+  sunLight.shadow.camera.top = d;
+  sunLight.shadow.camera.bottom = -d;
+  sunLight.shadow.bias = -0.0005;
+  scene.add(sunLight);
+  scene.add(sunLight.target);
+  const coolRimLight = new THREE.DirectionalLight(0x86bfff, 0.58);
+  coolRimLight.position.set(-18, 13, 14);
+  coolRimLight.target.position.set(0, 1.5, -12);
+  scene.add(coolRimLight, coolRimLight.target);
+
+  // Shared Textures & Materials
+  const asphaltTex = createAsphaltTexture();
+  const buildingTex = createBuildingTexture();
+  const safeBannerTex = createSafeZoneBannerTexture();
+
+  const chromeMat = new THREE.MeshStandardMaterial({
+    color: 0xf4f8ff,
+    metalness: 0.96,
+    roughness: 0.1,
+    envMapIntensity: 1.6
+  });
+  const chromeDarkMat = new THREE.MeshStandardMaterial({
+    color: 0x9aa8ba,
+    metalness: 0.9,
+    roughness: 0.22,
+    envMapIntensity: 1.3
+  });
+  const visorMat = new THREE.MeshStandardMaterial({
+    color: 0x3df5ff,
+    emissive: 0x1ae6ff,
+    emissiveIntensity: 1.8,
+    roughness: 0.2,
+    metalness: 0.2
+  });
+
+  // =========================================================================
+  // HERO: JON ROD (3 ANIMATED 3D STATES)
+  // =========================================================================
+  function createJonRod() {
+    const root = new THREE.Group();
+
+    // --- State 1: Two-Rod Form ---
+    const rodsGroup = new THREE.Group();
+    const rodGeo = new THREE.CylinderGeometry(0.13, 0.13, 1.55, 24);
+    const capGeo = new THREE.SphereGeometry(0.13, 16, 12);
+
+    function makeChromeRod() {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(rodGeo, chromeMat);
+      body.castShadow = true;
+      g.add(body);
+      const topCap = new THREE.Mesh(capGeo, chromeMat);
+      topCap.position.y = 0.775;
+      g.add(topCap);
+      const botCap = new THREE.Mesh(capGeo, chromeMat);
+      botCap.position.y = -0.775;
+      g.add(botCap);
+
+      const band = new THREE.Mesh(
+        new THREE.TorusGeometry(0.145, 0.024, 10, 24),
+        new THREE.MeshBasicMaterial({ color: 0x45ffbc })
+      );
+      band.rotation.x = Math.PI / 2;
+      g.add(band);
+      return g;
+    }
+
+    const rodL = makeChromeRod();
+    const rodR = makeChromeRod();
+    rodL.rotation.x = Math.PI / 2;
+    rodR.rotation.x = Math.PI / 2;
+    rodL.position.set(-0.34, 0.56, 0);
+    rodR.position.set(0.34, 0.56, 0);
+    rodsGroup.add(rodL, rodR);
+
+    const auraMat = new THREE.MeshBasicMaterial({
+      color: 0x35ffad,
+      transparent: true,
+      opacity: 0.45,
+      side: THREE.DoubleSide
+    });
+    const auraRing1 = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.045, 10, 32), auraMat);
+    auraRing1.rotation.x = Math.PI / 2;
+    auraRing1.position.y = 0.15;
+    rodsGroup.add(auraRing1);
+
+    const auraDisc = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.85, 0.95, 0.04, 28),
+      new THREE.MeshBasicMaterial({ color: 0x2cffbe, transparent: true, opacity: 0.2 })
+    );
+    auraDisc.position.y = 0.06;
+    rodsGroup.add(auraDisc);
+
+    const healLight = new THREE.PointLight(0x36ffbb, 0, 8);
+    healLight.position.set(0, 0.7, 0);
+    root.add(healLight);
+    root.add(rodsGroup);
+
+    // --- State 3: Humanoid Form (Torus Head + Angled Cylindrical Limbs) ---
+    const humanGroup = new THREE.Group();
+
+    const headPivot = new THREE.Group();
+    headPivot.position.set(0, 1.88, 0);
+    const headTorus = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.072, 16, 32), chromeMat);
+    headTorus.castShadow = true;
+    headPivot.add(headTorus);
+
+    const headCore = new THREE.Mesh(new THREE.SphereGeometry(0.085, 14, 14), visorMat);
+    headPivot.add(headCore);
+    humanGroup.add(headPivot);
+
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.15, 0.72, 18), chromeMat);
+    torso.position.set(0, 1.24, 0);
+    torso.castShadow = true;
+    humanGroup.add(torso);
+
+    const shoulders = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.74, 14), chromeDarkMat);
+    shoulders.rotation.z = Math.PI / 2;
+    shoulders.position.set(0, 1.54, 0);
+    shoulders.castShadow = true;
+    humanGroup.add(shoulders);
+
+    const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.44, 14), chromeDarkMat);
+    pelvis.rotation.z = Math.PI / 2;
+    pelvis.position.set(0, 0.88, 0);
+    humanGroup.add(pelvis);
+
+    function makeArm(side) {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.40, 1.52, 0);
+      const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.062, 0.42, 12), chromeMat);
+      upper.position.set(side * 0.05, -0.19, 0);
+      upper.rotation.z = side * 0.16;
+      upper.castShadow = true;
+      pivot.add(upper);
+
+      const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.40, 12), chromeMat);
+      fore.position.set(side * 0.09, -0.52, -0.09);
+      fore.rotation.x = 0.42;
+      fore.castShadow = true;
+      pivot.add(fore);
+      return pivot;
+    }
+
+    function makeLeg(side) {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.19, 0.86, 0);
+      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.072, 0.48, 12), chromeMat);
+      thigh.position.set(0, -0.22, 0);
+      thigh.castShadow = true;
+      pivot.add(thigh);
+
+      const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.055, 0.48, 12), chromeDarkMat);
+      shin.position.set(0, -0.64, 0.04);
+      shin.rotation.x = -0.12;
+      shin.castShadow = true;
+      pivot.add(shin);
+      return pivot;
+    }
+
+    const armL = makeArm(-1);
+    const armR = makeArm(1);
+    const legL = makeLeg(-1);
+    const legR = makeLeg(1);
+    humanGroup.add(armL, armR, legL, legR);
+
+    const chestCore = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.12, 12), visorMat);
+    chestCore.rotation.x = Math.PI / 2;
+    chestCore.position.set(0, 1.35, -0.18);
+    humanGroup.add(chestCore);
+
+    root.add(humanGroup);
+
+    return {
+      root,
+      rodsGroup,
+      rodL,
+      rodR,
+      auraRing1,
+      auraDisc,
+      healLight,
+      humanGroup,
+      headPivot,
+      armL,
+      armR,
+      legL,
+      legR
+    };
+  }
+
+  const hero = createJonRod();
+  scene.add(hero.root);
+
+  // =========================================================================
+  // LEVEL WORLD MANAGEMENT
+  // =========================================================================
+  const worldGroup = new THREE.Group();
+  scene.add(worldGroup);
+
+  const fxGroup = new THREE.Group();
+  scene.add(fxGroup);
+
+  const sharedGeo = {
+    barrier: new THREE.BoxGeometry(0.8, 1.15, 6.0),
+    wheel: new THREE.CylinderGeometry(0.38, 0.38, 0.28, 12),
+    zombieHead: new THREE.SphereGeometry(0.24, 12, 10),
+    zombieTorso: new THREE.BoxGeometry(0.52, 0.72, 0.30),
+    zombieLimb: new THREE.CylinderGeometry(0.09, 0.08, 0.68, 8),
+    citizenHead: new THREE.SphereGeometry(0.22, 12, 10),
+    citizenTorso: new THREE.CylinderGeometry(0.22, 0.26, 0.72, 10),
+    citizenArm: new THREE.CylinderGeometry(0.07, 0.06, 0.62, 8),
+    citizenLeg: new THREE.CylinderGeometry(0.085, 0.075, 0.70, 8),
+    spark: new THREE.BoxGeometry(0.11, 0.11, 0.26)
+  };
+
+  const matWalkerSkin = new THREE.MeshStandardMaterial({ color: 0x6f8463, roughness: 0.85 });
+  const matWalkerCloth = new THREE.MeshStandardMaterial({ color: 0x3b3d42, roughness: 0.9 });
+  const matRunnerSkin = new THREE.MeshStandardMaterial({ color: 0xb84c35, roughness: 0.75 });
+  const matRunnerCloth = new THREE.MeshStandardMaterial({ color: 0x451c1a, roughness: 0.85 });
+  const matArmoredSkin = new THREE.MeshStandardMaterial({ color: 0x5d6e58, roughness: 0.8 });
+  const matArmorPlate = new THREE.MeshStandardMaterial({
+    color: 0x525d6b,
+    metalness: 0.85,
+    roughness: 0.3
+  });
+  const matArmorCore = new THREE.MeshStandardMaterial({
+    color: 0xff3b30,
+    emissive: 0xff2211,
+    emissiveIntensity: 1.5
+  });
+  const matZombieEye = new THREE.MeshBasicMaterial({ color: 0xffd040 });
+  const matRunnerEye = new THREE.MeshBasicMaterial({ color: 0xff3322 });
+
+  let obstacles = [];
+  let zombies = [];
+  let citizens = [];
+  let particles = [];
+  let shockwaves = [];
+  let safeZoneBeacons = [];
+  let skyMesh = null;
+  let sunDisc = null;
+  let ambientAsh = null;
+
+  function clearGroup(group) {
+    while (group.children.length > 0) {
+      group.remove(group.children[0]);
+    }
+  }
+
+  function createWreckedCar(x, z, rotY) {
+    const g = new THREE.Group();
+    const colors = [0x6e3a2e, 0x3b4856, 0x5c5746, 0x4a2f35, 0x3e4d3f, 0x6e5c3a];
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: colors[Math.floor(Math.random() * colors.length)],
+      roughness: 0.75,
+      metalness: 0.35
+    });
+    const cabinMat = new THREE.MeshStandardMaterial({ color: 0x1a1e24, roughness: 0.4, metalness: 0.5 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x161618, roughness: 0.95 });
+
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.72, 4.4), bodyMat);
+    chassis.position.y = 0.62;
+    chassis.castShadow = true;
+    chassis.receiveShadow = true;
+    g.add(chassis);
+
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.68, 2.2), cabinMat);
+    cabin.position.set(0, 1.24, 0.25);
+    cabin.rotation.z = (Math.random() - 0.5) * 0.08;
+    cabin.castShadow = true;
+    g.add(cabin);
+
+    [[-1.08, 0.38, 1.35], [1.08, 0.38, 1.35], [-1.08, 0.38, -1.35], [1.08, 0.38, -1.35]].forEach(p => {
+      const w = new THREE.Mesh(sharedGeo.wheel, tireMat);
+      w.rotation.z = Math.PI / 2;
+      w.position.set(p[0], p[1], p[2]);
+      g.add(w);
+    });
+
+    if (Math.random() < 0.35) {
+      const ember = new THREE.Mesh(
+        new THREE.SphereGeometry(0.28, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xff621a })
+      );
+      ember.position.set(0, 1.05, -1.5);
+      g.add(ember);
+    }
+
+    g.position.set(x, 0, z);
+    g.rotation.y = rotY;
+    worldGroup.add(g);
+
+    const absCos = Math.abs(Math.cos(rotY));
+    const absSin = Math.abs(Math.sin(rotY));
+    const halfW = 1.15 * absCos + 2.25 * absSin;
+    const halfD = 1.15 * absSin + 2.25 * absCos;
+
+    obstacles.push({
+      minX: x - halfW,
+      maxX: x + halfW,
+      minZ: z - halfD,
+      maxZ: z + halfD,
+      mesh: g
+    });
+  }
+
+  function createZombie(type, x, z) {
+    const g = new THREE.Group();
+    const isRunner = type === 'runner';
+    const isArmored = type === 'armored';
+    const scale = isArmored ? 1.36 : (isRunner ? 0.96 : 1.0);
+
+    const skinMat = isArmored ? matArmoredSkin : (isRunner ? matRunnerSkin : matWalkerSkin);
+    const clothMat = isArmored ? matWalkerCloth : (isRunner ? matRunnerCloth : matWalkerCloth);
+
+    const torso = new THREE.Mesh(sharedGeo.zombieTorso, clothMat);
+    torso.position.y = 1.15;
+    torso.castShadow = true;
+    g.add(torso);
+
+    const head = new THREE.Mesh(sharedGeo.zombieHead, skinMat);
+    head.position.set(0, 1.72, 0.04);
+    head.castShadow = true;
+    g.add(head);
+
+    const eyeMat = isRunner ? matRunnerEye : matZombieEye;
+    const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.04), eyeMat);
+    eyeL.position.set(-0.08, 1.74, 0.25);
+    const eyeR = eyeL.clone();
+    eyeR.position.x = 0.08;
+    g.add(eyeL, eyeR);
+
+    const armL = new THREE.Mesh(sharedGeo.zombieLimb, skinMat);
+    armL.position.set(-0.35, 1.32, 0.26);
+    armL.rotation.x = Math.PI * 0.42;
+    armL.castShadow = true;
+    const armR = new THREE.Mesh(sharedGeo.zombieLimb, skinMat);
+    armR.position.set(0.35, 1.32, 0.26);
+    armR.rotation.x = Math.PI * 0.42;
+    armR.castShadow = true;
+    g.add(armL, armR);
+
+    const legL = new THREE.Mesh(sharedGeo.zombieLimb, clothMat);
+    legL.position.set(-0.15, 0.42, 0);
+    const legR = new THREE.Mesh(sharedGeo.zombieLimb, clothMat);
+    legR.position.set(0.15, 0.42, 0);
+    g.add(legL, legR);
+
+    let armorGroup = null;
+    let damagedCore = null;
+    if (isArmored) {
+      armorGroup = new THREE.Group();
+      const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.66, 0.44), matArmorPlate);
+      chestPlate.position.y = 1.22;
+      chestPlate.castShadow = true;
+      armorGroup.add(chestPlate);
+
+      const helmet = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.30, 0.32, 10), matArmorPlate);
+      helmet.position.set(0, 1.80, 0.02);
+      armorGroup.add(helmet);
+
+      const pauldronL = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.26, 0.36), matArmorPlate);
+      pauldronL.position.set(-0.44, 1.48, 0);
+      const pauldronR = pauldronL.clone();
+      pauldronR.position.x = 0.44;
+      armorGroup.add(pauldronL, pauldronR);
+
+      g.add(armorGroup);
+
+      damagedCore = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), matArmorCore);
+      damagedCore.position.set(0, 1.22, 0.14);
+      damagedCore.visible = false;
+      g.add(damagedCore);
+    }
+
+    g.scale.setScalar(scale);
+    g.position.set(x, 0, z);
+    const startYaw = Math.random() * Math.PI * 2;
+    g.rotation.y = startYaw;
+    worldGroup.add(g);
+
+    zombies.push({
+      type,
+      mesh: g,
+      armL,
+      armR,
+      legL,
+      legR,
+      armorGroup,
+      damagedCore,
+      hp: isArmored ? 2 : 1,
+      chaseSpeed: isRunner ? 2.48 : (isArmored ? 1.38 : 1.58),
+      wanderSpeed: isRunner ? 0.95 : 0.55,
+      damage: isArmored ? 22 : (isRunner ? 15 : 12),
+      hitRadius: isArmored ? 1.08 : 0.82,
+      wanderAngle: startYaw,
+      wanderTimer: 1 + Math.random() * 3,
+      animPhase: Math.random() * Math.PI * 2,
+      stunTimer: 0,
+      alive: true
+    });
+  }
+
+  function createCitizen(x, z) {
+    const g = new THREE.Group();
+    const jacketColors = [0xffe033, 0x33e6ff, 0xff4fd8, 0x52ff7a, 0xff9f33];
+    const jacketMat = new THREE.MeshStandardMaterial({
+      color: jacketColors[Math.floor(Math.random() * jacketColors.length)],
+      emissive: 0x222222,
+      roughness: 0.5
+    });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c7a6, roughness: 0.7 });
+    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x28364d, roughness: 0.8 });
+
+    const torso = new THREE.Mesh(sharedGeo.citizenTorso, jacketMat);
+    torso.position.y = 1.08;
+    torso.castShadow = true;
+    g.add(torso);
+
+    const head = new THREE.Mesh(sharedGeo.citizenHead, skinMat);
+    head.position.y = 1.66;
+    head.castShadow = true;
+    g.add(head);
+
+    const legL = new THREE.Mesh(sharedGeo.citizenLeg, pantsMat);
+    legL.position.set(-0.12, 0.36, 0);
+    const legR = new THREE.Mesh(sharedGeo.citizenLeg, pantsMat);
+    legR.position.set(0.12, 0.36, 0);
+    g.add(legL, legR);
+
+    const armLPivot = new THREE.Group();
+    armLPivot.position.set(-0.28, 1.38, 0);
+    const armLMesh = new THREE.Mesh(sharedGeo.citizenArm, jacketMat);
+    armLMesh.position.y = 0.28;
+    armLPivot.add(armLMesh);
+
+    const armRPivot = new THREE.Group();
+    armRPivot.position.set(0.28, 1.38, 0);
+    const armRMesh = new THREE.Mesh(sharedGeo.citizenArm, jacketMat);
+    armRMesh.position.y = 0.28;
+    armRPivot.add(armRMesh);
+    g.add(armLPivot, armRPivot);
+
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x42ff9e,
+      transparent: true,
+      opacity: 0.75,
+      side: THREE.DoubleSide
+    });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.06, 8, 28), ringMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.08;
+    g.add(ring);
+
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.55, 7.0, 12, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0x42ff9e,
+        transparent: true,
+        opacity: 0.14,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      })
+    );
+    beam.position.y = 3.5;
+    g.add(beam);
+
+    g.position.set(x, 0, z);
+    g.rotation.y = x > 0 ? -Math.PI / 2 : Math.PI / 2;
+    worldGroup.add(g);
+
+    citizens.push({
+      mesh: g,
+      armL: armLPivot,
+      armR: armRPivot,
+      ring,
+      beam,
+      phase: Math.random() * Math.PI * 2,
+      rescued: false,
+      rescueAnim: 0
+    });
+  }
+
+  function createSafeZoneGate() {
+    const g = new THREE.Group();
+    g.position.set(0, 0, -HIGHWAY_LENGTH);
+
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x26323a, metalness: 0.7, roughness: 0.35 });
+    const glowMat = new THREE.MeshStandardMaterial({
+      color: 0x2eff8b,
+      emissive: 0x1ee678,
+      emissiveIntensity: 2.0
+    });
+
+    const pillarGeo = new THREE.BoxGeometry(2.2, 11.5, 2.6);
+    const pL = new THREE.Mesh(pillarGeo, pillarMat);
+    pL.position.set(-9.8, 5.75, 0);
+    const pR = new THREE.Mesh(pillarGeo, pillarMat);
+    pR.position.set(9.8, 5.75, 0);
+    g.add(pL, pR);
+
+    const header = new THREE.Mesh(new THREE.BoxGeometry(22.0, 2.8, 2.4), pillarMat);
+    header.position.set(0, 10.6, 0);
+    g.add(header);
+
+    const banner = new THREE.Mesh(
+      new THREE.PlaneGeometry(18.0, 2.4),
+      new THREE.MeshBasicMaterial({ map: safeBannerTex })
+    );
+    banner.position.set(0, 10.6, 1.24);
+    g.add(banner);
+
+    const stripL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 9.2, 0.32), glowMat);
+    stripL.position.set(-8.6, 4.6, 1.25);
+    const stripR = stripL.clone();
+    stripR.position.x = 8.6;
+    g.add(stripL, stripR);
+
+    const curtain = new THREE.Mesh(
+      new THREE.PlaneGeometry(17.4, 9.2),
+      new THREE.MeshBasicMaterial({
+        color: 0x2eff9b,
+        transparent: true,
+        opacity: 0.22,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      })
+    );
+    curtain.position.set(0, 4.6, 0);
+    g.add(curtain);
+
+    const beaconGeo = new THREE.SphereGeometry(0.65, 14, 14);
+    const bL = new THREE.Mesh(beaconGeo, glowMat);
+    bL.position.set(-9.8, 12.1, 0);
+    const bR = new THREE.Mesh(beaconGeo, glowMat);
+    bR.position.set(9.8, 12.1, 0);
+    g.add(bL, bR);
+    safeZoneBeacons.push(bL, bR, curtain);
+
+    const pad = new THREE.Mesh(
+      new THREE.PlaneGeometry(18, 10),
+      new THREE.MeshBasicMaterial({ color: 0x1ee678, transparent: true, opacity: 0.3 })
+    );
+    pad.rotation.x = -Math.PI / 2;
+    pad.position.set(0, 0.04, -3);
+    g.add(pad);
+
+    const gateLight = new THREE.PointLight(0x2eff8b, 4, 34);
+    gateLight.position.set(0, 6.5, 4);
+    g.add(gateLight);
+
+    worldGroup.add(g);
+  }
+
+  function buildLevel(levelIdx) {
+    clearGroup(worldGroup);
+    clearGroup(fxGroup);
+    obstacles = [];
+    zombies = [];
+    citizens = [];
+    particles = [];
+    shockwaves = [];
+    safeZoneBeacons = [];
+
+    const cfg = LEVELS[levelIdx];
+
+    scene.fog = new THREE.FogExp2(cfg.fogColor, cfg.fogDensity);
+    scene.background = new THREE.Color(cfg.fogColor);
+
+    const skyTex = createSkyTexture(cfg.skyTop, cfg.skyMid, cfg.skyHorizon);
+    if (currentEnvRT) currentEnvRT.dispose();
+    currentEnvRT = pmremGen.fromEquirectangular(skyTex);
+    scene.environment = currentEnvRT.texture;
+
+    skyMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(320, 24, 16),
+      new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })
+    );
+    skyMesh.position.set(0, 0, 0);
+    worldGroup.add(skyMesh);
+
+    sunDisc = new THREE.Mesh(
+      new THREE.SphereGeometry(24, 20, 20),
+      new THREE.MeshBasicMaterial({ color: cfg.sunColor, fog: false })
+    );
+    sunDisc.position.set(0, 46, -250);
+    worldGroup.add(sunDisc);
+
+    sunLight.color.setHex(cfg.sunColor);
+
+    // 1. Highway Asphalt Road
+    const roadLen = HIGHWAY_LENGTH + 70;
+    const roadMat = new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.88, metalness: 0.06 });
+    // Keep highway pavement only outside the two bridge spans. The bridge
+    // decks and their girders are the only walkable surfaces over each canyon.
+    const roadSpans = [[-10,140],[260,380],[500,HIGHWAY_LENGTH+20]];
+    for (const [from,to] of roadSpans) {
+      const len=to-from;
+      const roadMesh=new THREE.Mesh(new THREE.PlaneGeometry(ROAD_HALF_WIDTH*2,len),roadMat);
+      roadMesh.rotation.x=-Math.PI/2;
+      roadMesh.position.set(0,0,-(from+to)/2);
+      roadMesh.receiveShadow=true;
+      worldGroup.add(roadMesh);
+    }
+
+    // Side terrain stops at the canyon crossings, revealing the abyss below.
+    const groundMat = new THREE.MeshStandardMaterial({ color: 0x2e2521, roughness: 1.0 });
+    for (const [from,to] of roadSpans) {
+      const groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(240,to-from),groundMat);
+      groundMesh.rotation.x = -Math.PI / 2;
+      groundMesh.position.set(0,-0.08,-(from+to)/2);
+      groundMesh.receiveShadow=true;
+      worldGroup.add(groundMesh);
+    }
+
+    // 2. Concrete Highway Barriers & Streetlight Poles
+    const barrierMat = new THREE.MeshStandardMaterial({ color: 0x6b6763, roughness: 0.92 });
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x3b3d42, metalness: 0.6, roughness: 0.5 });
+
+    for (let z = 12; z >= -HIGHWAY_LENGTH - 18; z -= 6.4) {
+      [-ROAD_HALF_WIDTH - 0.5, ROAD_HALF_WIDTH + 0.5].forEach(bx => {
+        if (Math.random() < 0.08) return;
+        const b = new THREE.Mesh(sharedGeo.barrier, barrierMat);
+        b.position.set(bx, 0.55, z);
+        b.rotation.y = (Math.random() - 0.5) * 0.04;
+        b.receiveShadow = true;
+        worldGroup.add(b);
+      });
+    }
+
+    const poleGeo = new THREE.CylinderGeometry(0.12, 0.16, 7.5, 8);
+    const armGeo = new THREE.BoxGeometry(2.4, 0.16, 0.16);
+    for (let z = -15; z >= -HIGHWAY_LENGTH + 10; z -= 32) {
+      [-1, 1].forEach(side => {
+        const pGroup = new THREE.Group();
+        const pole = new THREE.Mesh(poleGeo, poleMat);
+        pole.position.y = 3.75;
+        pGroup.add(pole);
+        const arm = new THREE.Mesh(armGeo, poleMat);
+        arm.position.set(-side * 1.1, 7.4, 0);
+        pGroup.add(arm);
+        pGroup.position.set(side * (ROAD_HALF_WIDTH + 1.4), 0, z);
+        if (Math.random() < 0.35) {
+          pGroup.rotation.z = (Math.random() - 0.5) * 0.28;
+          pGroup.rotation.x = (Math.random() - 0.5) * 0.15;
+        }
+        worldGroup.add(pGroup);
+      });
+    }
+
+    // 3. Ruined Buildings lining both sides
+    const bldgMat = new THREE.MeshStandardMaterial({ map: buildingTex, roughness: 0.9 });
+    const bldgDarkMat = new THREE.MeshStandardMaterial({ color: 0x2c2626, roughness: 0.95 });
+    for (let z = 25; z >= -HIGHWAY_LENGTH - 40; z -= 18) {
+      [-1, 1].forEach(side => {
+        const h = cfg.buildingHeightRange[0] + Math.random() * (cfg.buildingHeightRange[1] - cfg.buildingHeightRange[0]);
+        const w = 8 + Math.random() * 10;
+        const d = 10 + Math.random() * 8;
+        const xOff = side * (ROAD_HALF_WIDTH + 5.5 + w * 0.5 + Math.random() * 4);
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), Math.random() < 0.78 ? bldgMat : bldgDarkMat);
+        mesh.position.set(xOff, h * 0.5 - 0.1, z + (Math.random() - 0.5) * 4);
+        worldGroup.add(mesh);
+
+        if (Math.random() < 0.55) {
+          const rubble = new THREE.Mesh(new THREE.BoxGeometry(w * 0.55, 2.2, d * 0.5), bldgDarkMat);
+          rubble.position.set(xOff - side * 1.5, h + 0.6, z);
+          rubble.rotation.z = (Math.random() - 0.5) * 0.3;
+          worldGroup.add(rubble);
+        }
+      });
+    }
+
+    // Distance marker gantries every 150m
+    const markerMat = new THREE.MeshStandardMaterial({ color: 0x3a3d42, metalness: 0.5, roughness: 0.5 });
+    [150, 300, 450].forEach(m => {
+      const arch = new THREE.Group();
+      const postL = new THREE.Mesh(new THREE.BoxGeometry(0.7, 7.5, 0.7), markerMat);
+      postL.position.set(-ROAD_HALF_WIDTH - 0.6, 3.75, 0);
+      const postR = postL.clone();
+      postR.position.x = ROAD_HALF_WIDTH + 0.6;
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(ROAD_HALF_WIDTH * 2 + 2.2, 0.85, 0.6), markerMat);
+      beam.position.set(0, 7.2, 0);
+      arch.add(postL, postR, beam);
+      arch.position.z = -m;
+      worldGroup.add(arch);
+    });
+
+    // 4. Wrecked Cars
+    const carSpacing = (HIGHWAY_LENGTH - 55) / cfg.cars;
+    for (let i = 0; i < cfg.cars; i++) {
+      const z = -28 - i * carSpacing + (Math.random() - 0.5) * (carSpacing * 0.45);
+      const laneChoices = [-6.2, -2.3, 2.3, 6.2];
+      const x = laneChoices[Math.floor(Math.random() * laneChoices.length)] + (Math.random() - 0.5) * 0.8;
+      const rotY = (Math.random() - 0.5) * 0.75;
+      createWreckedCar(x, z, rotY);
+    }
+
+    // 5. Trapped Citizens
+    const citSpacing = (HIGHWAY_LENGTH - 60) / cfg.citizens;
+    for (let i = 0; i < cfg.citizens; i++) {
+      const z = -34 - i * citSpacing + (Math.random() - 0.5) * 14;
+      const side = (i % 2 === 0 ? -1 : 1);
+      let cx = side * (6.2 + Math.random() * 1.4);
+      let cz = z;
+      for (const ob of obstacles) {
+        if (cx > ob.minX - 1.1 && cx < ob.maxX + 1.1 && cz > ob.minZ - 1.1 && cz < ob.maxZ + 1.1) {
+          cz = ob.maxZ + 1.8;
+        }
+      }
+      createCitizen(cx, cz);
+    }
+
+    // 6. Zombies
+    const spawnList = [];
+    for (let i = 0; i < cfg.walkers; i++) spawnList.push('walker');
+    for (let i = 0; i < cfg.runners; i++) spawnList.push('runner');
+    for (let i = 0; i < cfg.armored; i++) spawnList.push('armored');
+    for (let i = spawnList.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [spawnList[i], spawnList[j]] = [spawnList[j], spawnList[i]];
+    }
+
+    const zSpan = HIGHWAY_LENGTH - 42;
+    spawnList.forEach((type, idx) => {
+      const progress = (idx + 0.5) / spawnList.length;
+      const z = -24 - progress * zSpan + (Math.random() - 0.5) * 12;
+      let x = (Math.random() * 2 - 1) * (PLAYER_BOUND_X - 0.6);
+      for (const ob of obstacles) {
+        if (x > ob.minX - 0.9 && x < ob.maxX + 0.9 && z > ob.minZ - 0.9 && z < ob.maxZ + 0.9) {
+          x = x > 0 ? Math.max(-PLAYER_BOUND_X + 1, ob.minX - 1.4) : Math.min(PLAYER_BOUND_X - 1, ob.maxX + 1.4);
+        }
+      }
+      createZombie(type, x, z);
+    });
+
+    // 7. Floating Apocalyptic Ash
+    const ashCount = 260;
+    const ashPositions = new Float32Array(ashCount * 3);
+    for (let i = 0; i < ashCount; i++) {
+      ashPositions[i * 3] = (Math.random() - 0.5) * 34;
+      ashPositions[i * 3 + 1] = Math.random() * 14;
+      ashPositions[i * 3 + 2] = (Math.random() - 0.5) * 70;
+    }
+    const ashGeo = new THREE.BufferGeometry();
+    ashGeo.setAttribute('position', new THREE.BufferAttribute(ashPositions, 3));
+    ambientAsh = new THREE.Points(
+      ashGeo,
+      new THREE.PointsMaterial({ color: 0xffb380, size: 0.18, transparent: true, opacity: 0.55 })
+    );
+    worldGroup.add(ambientAsh);
+
+    // 8. Safe Zone Gate at 600m
+    createSafeZoneGate();
+  }
+
+  // =========================================================================
+  // PARTICLE & SHOCKWAVE FX SYSTEM
+  // =========================================================================
+  function spawnSparks(pos, count, colorHex, speed = 7.5, life = 0.55) {
+    const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+    for (let i = 0; i < count; i++) {
+      const m = new THREE.Mesh(sharedGeo.spark, mat);
+      m.position.copy(pos);
+      const theta = Math.random() * Math.PI * 2;
+      const elev = (Math.random() - 0.15) * Math.PI * 0.7;
+      const spd = speed * (0.4 + Math.random() * 0.85);
+      const vx = Math.cos(theta) * Math.cos(elev) * spd;
+      const vy = Math.abs(Math.sin(elev)) * spd + 1.5;
+      const vz = Math.sin(theta) * Math.cos(elev) * spd;
+      m.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+      fxGroup.add(m);
+      particles.push({
+        mesh: m,
+        vx, vy, vz,
+        gravity: 13.5,
+        age: 0,
+        maxLife: life * (0.65 + Math.random() * 0.6)
+      });
+    }
+  }
+
+  function spawnExplosionFX(pos) {
+    const sphereMat = new THREE.MeshBasicMaterial({
+      color: 0xff7b24,
+      transparent: true,
+      opacity: 0.78
+    });
+    const sphere = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 16), sphereMat);
+    sphere.position.set(pos.x, 1.1, pos.z);
+    fxGroup.add(sphere);
+
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xffd24d,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide
+    });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.16, 10, 32), ringMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(pos.x, 0.25, pos.z);
+    fxGroup.add(ring);
+
+    const flashLight = new THREE.PointLight(0xff7722, 12, 26);
+    flashLight.position.set(pos.x, 2.2, pos.z);
+    fxGroup.add(flashLight);
+
+    shockwaves.push({
+      sphere,
+      ring,
+      light: flashLight,
+      age: 0,
+      duration: 0.52,
+      maxRadius: EXPLOSION_RADIUS
+    });
+
+    spawnSparks(new THREE.Vector3(pos.x, 1.1, pos.z), 38, 0xffaa2b, 14, 0.75);
+    spawnSparks(new THREE.Vector3(pos.x, 1.1, pos.z), 26, 0xff421a, 11, 0.65);
+  }
+
+  // =========================================================================
+  // GAME STATE & CONTROLS
+  // =========================================================================
+  const state = {
+    mode: 'start',
+    levelIdx: 0,
+    timeLeft: LEVEL_TIME_SECONDS,
+    hp: 100,
+    maxHp: 100,
+    score: 0,
+    totalRescued: 0,
+    totalKills: 0,
+    levelRescued: 0,
+    levelKills: 0,
+    charges: 5,
+    chargeTimer: 0,
+    y: 0, vy: 0, grounded: true, coyoteTimer: 0, jumpBuffer: 0, lastSolidZ: 0, lastSolidX: 0, reviveUsed: false, coinsRun: 0, coinsEarned: 0, invulnAd: 0,
+
+    targetForm: 'humanoid',
+    morph: 1.0,
+    isTransforming: false,
+
+    px: 0,
+    pz: 0,
+    facingYaw: Math.PI,
+    runCycle: 0,
+    invulnTimer: 0,
+    cameraShake: 0,
+    currentSpeedMpm: 0
+  };
+
+  const keys = {};
+
+  const hudEl = document.getElementById('hud');
+  const timerEl = document.getElementById('timer-val');
+  const levelTitleEl = document.getElementById('level-title');
+  const distEl = document.getElementById('dist-val');
+  const distBarEl = document.getElementById('dist-bar');
+  const citizensEl = document.getElementById('citizens-val');
+  const scoreEl = document.getElementById('score-val');
+  const formBadgeEl = document.getElementById('form-badge');
+  const formTextEl = document.getElementById('form-text');
+  const speedReadoutEl = document.getElementById('speed-readout');
+  const hpWrapEl = document.getElementById('hp-wrap');
+  const hpBarEl = document.getElementById('hp-bar');
+  const hpTextEl = document.getElementById('hp-text');
+  let chargePips = Array.from(document.querySelectorAll('#charge-pips .charge-pip'));
+  const damageFlashEl = document.getElementById('damage-flash');
+  const healBorderEl = document.getElementById('heal-border');
+  const toastContainer = document.getElementById('toast-container');
+
+  const screenStart = document.getElementById('screen-start');
+  const screenPause = document.getElementById('screen-pause');
+  const screenLevel = document.getElementById('screen-level');
+  const screenEnd = document.getElementById('screen-end');
+
+  function showToast(text, type = '') {
+    const div = document.createElement('div');
+    div.className = 'toast ' + type;
+    div.textContent = text;
+    toastContainer.appendChild(div);
+    setTimeout(() => div.remove(), 1750);
+  }
+
+  function formatTime(sec) {
+    const s = Math.max(0, Math.ceil(sec));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${m}:${r < 10 ? '0' : ''}${r}`;
+  }
+
+  function updateHUD() {
+    const ph=document.getElementById("charge-pips"); while(ph.children.length<MAX_CHARGES){const d=document.createElement("div");d.className="charge-pip";d.innerHTML="<div class=charge-pip-fill></div>";ph.appendChild(d);} while(ph.children.length>MAX_CHARGES)ph.lastElementChild.remove(); chargePips=Array.from(ph.children); document.getElementById("coin-hud").textContent="◈ "+profile.coins.toLocaleString()+" COINS";
+    timerEl.textContent = formatTime(state.timeLeft);
+    timerEl.classList.toggle('urgent', state.timeLeft <= 45);
+
+    const dist = Math.max(0, Math.min(HIGHWAY_LENGTH, Math.round(-state.pz)));
+    distEl.textContent = `${dist}m / ${HIGHWAY_LENGTH}m`;
+    distBarEl.style.width = `${(dist / HIGHWAY_LENGTH) * 100}%`;
+
+    const totalCit = LEVELS[state.levelIdx].citizens;
+    citizensEl.textContent = `${state.levelRescued} / ${totalCit}`;
+    scoreEl.textContent = state.score.toLocaleString();
+
+    const hpPct = Math.max(0, Math.min(100, (state.hp / state.maxHp) * 100));
+    hpBarEl.style.width = `${hpPct}%`;
+    hpTextEl.textContent = `HP ${Math.ceil(state.hp)} / ${state.maxHp}`;
+
+    const isTwoRod = state.targetForm === 'tworod' && !state.isTransforming;
+    const isHealing = isTwoRod && state.hp < state.maxHp;
+    hpWrapEl.classList.toggle('healing', isTwoRod);
+    healBorderEl.classList.toggle('active', isTwoRod);
+
+    formBadgeEl.classList.remove('tworod', 'transforming');
+    if (state.isTransforming) {
+      formBadgeEl.classList.add('transforming');
+      formTextEl.textContent = 'TRANSFORMING...';
+    } else if (state.targetForm === 'tworod') {
+      formBadgeEl.classList.add('tworod');
+      formTextEl.textContent = isHealing ? 'TWO-ROD STEALTH (HEALING)' : 'TWO-ROD STEALTH (INVINCIBLE)';
+    } else {
+      formTextEl.textContent = 'HUMANOID FORM';
+    }
+
+    speedReadoutEl.textContent = `${Math.round(state.currentSpeedMpm)} m/min`;
+
+    chargePips.forEach((pip, idx) => {
+      const fill = pip.querySelector('.charge-pip-fill');
+      pip.classList.remove('full', 'charging');
+      if (idx < state.charges) {
+        pip.classList.add('full');
+        fill.style.width = '100%';
+      } else if (idx === state.charges && state.charges < MAX_CHARGES) {
+        pip.classList.add('charging');
+        fill.style.width = `${(state.chargeTimer / CHARGE_RECHARGE_SEC) * 100}%`;
+      } else {
+        fill.style.width = '0%';
+      }
+    });
+  }
+
+  function triggerTransform() {
+    if (state.mode !== 'playing') return;
+    state.targetForm = state.targetForm === 'humanoid' ? 'tworod' : 'humanoid';
+    state.isTransforming = true;
+    sfx.playTransform(state.targetForm === 'humanoid');
+
+    spawnSparks(new THREE.Vector3(state.px, 1.0, state.pz), 28, 0x8ef8ff, 7.2, 0.45);
+    spawnSparks(new THREE.Vector3(state.px, 1.0, state.pz), 16, 0xffffff, 5.5, 0.35);
+  }
+
+  function triggerExplosion() {
+    if (state.mode !== 'playing') return;
+    if (state.targetForm !== 'humanoid' || state.isTransforming) {
+      sfx.playDenied();
+      showToast('Transform to Humanoid to Explode!', 'info');
+      return;
+    }
+    if (state.charges <= 0) {
+      sfx.playDenied();
+      showToast('No Explosion Charges! Rescue Citizens!', 'warn');
+      return;
+    }
+
+    state.charges -= 1;
+    state.cameraShake = 0.72;
+    sfx.playExplosion();
+    spawnExplosionFX({ x: state.px, z: state.pz });
+
+    let destroyedCount = 0;
+    let armorCrackedCount = 0;
+
+    for (const z of zombies) {
+      if (!z.alive) continue;
+      const dx = z.mesh.position.x - state.px;
+      const dz = z.mesh.position.z - state.pz;
+      const dist = Math.hypot(dx, dz);
+
+      if (dist <= EXPLOSION_RADIUS) {
+        z.hp -= 1;
+        if (z.hp <= 0) {
+          z.alive = false;
+          worldGroup.remove(z.mesh);
+          destroyedCount++;
+          state.levelKills++;
+          state.totalKills++;
+          state.score += z.type === 'armored' ? 200 : (z.type === 'runner' ? 120 : 80);
+          spawnSparks(
+            new THREE.Vector3(z.mesh.position.x, 1.1, z.mesh.position.z),
+            14,
+            z.type === 'runner' ? 0xff4b2b : 0x7eff5c,
+            9.0,
+            0.55
+          );
+        } else {
+          armorCrackedCount++;
+          if (z.armorGroup) z.armorGroup.visible = false;
+          if (z.damagedCore) z.damagedCore.visible = true;
+          z.stunTimer = 0.75;
+          const len = Math.max(0.01, dist);
+          z.mesh.position.x = THREE.MathUtils.clamp(z.mesh.position.x + (dx / len) * 3.0, -PLAYER_BOUND_X, PLAYER_BOUND_X);
+          z.mesh.position.z += (dz / len) * 3.0;
+          spawnSparks(new THREE.Vector3(z.mesh.position.x, 1.4, z.mesh.position.z), 20, 0xd8e8ff, 10, 0.5);
+          sfx.playArmorClang();
+        }
+      }
+    }
+
+    if (destroyedCount > 0) {
+      showToast(`${destroyedCount} Zombie${destroyedCount > 1 ? 's' : ''} Obliterated!`, '');
+    } else if (armorCrackedCount > 0) {
+      showToast('Armor Shattered! Hit Again!', 'info');
+    }
+  }
+
+  function startLevel(idx, resetCampaign = false) {
+    if (resetCampaign) {
+      state.score = 0;
+      state.totalRescued = 0;
+      state.totalKills = 0;
+      state.hp = 100;
+      state.charges = Math.min(MAX_CHARGES, 5);
+    } else {
+      state.hp = Math.min(100, Math.max(state.hp + 25, 75));
+      state.charges = Math.max(state.charges, 3);
+    }
+
+    state.levelIdx = idx;
+    state.timeLeft = LEVEL_TIME_SECONDS;
+    state.y=0;state.vy=0;state.grounded=true;state.coyoteTimer=0;state.jumpBuffer=0;state.lastSolidZ=0;state.lastSolidX=0;state.reviveUsed=false;state.invulnAd=0;if(resetCampaign){state.coinsRun=0;state.coinsEarned=0;}
+    state.levelRescued = 0;
+    state.levelKills = 0;
+    state.chargeTimer = 0;
+    state.targetForm = 'humanoid';
+    state.morph = 1.0;
+    state.isTransforming = false;
+    state.px = 0;
+    state.pz = 0;
+    state.facingYaw = Math.PI;
+    state.runCycle = 0;
+    state.invulnTimer = 0;
+    state.cameraShake = 0;
+    state.mode = 'playing';
+
+    buildLevel(idx);
+    levelTitleEl.textContent = LEVELS[idx].subtitle;
+
+    camera.position.set(0, 4.6, 8.0);
+    camera.lookAt(0, 1.8, -12);
+
+    screenStart.classList.add('hidden');
+    screenPause.classList.add('hidden');
+    screenLevel.classList.add('hidden');
+    screenEnd.classList.add('hidden');
+    hudEl.style.display = 'block';
+
+    updateHUD();
+    showToast(LEVELS[idx].name.toUpperCase() + ' — REACH 600M!', 'info');
+  }
+
+  function togglePause() {
+    if (state.mode === 'playing') {
+      state.mode = 'paused';
+      sfx.setHealingHum(false, false);
+      screenPause.classList.remove('hidden');
+    } else if (state.mode === 'paused') {
+      state.mode = 'playing';
+      screenPause.classList.add('hidden');
+    }
+  }
+
+  function finishLevel() {
+    sfx.setHealingHum(false, false);
+    sfx.playVictory();
+    const timeBonus = Math.floor(state.timeLeft) * 10;
+    state.score += timeBonus;
+
+    if (state.levelIdx >= LEVELS.length - 1) {
+      state.mode = 'victory';
+      hudEl.style.display = 'none';
+      document.getElementById('end-subtitle').textContent = 'Apocalypse Survived';
+      document.getElementById('end-subtitle').style.color = '#2eff8b';
+      document.getElementById('end-title').textContent = 'MISSION VICTORY!';
+      document.getElementById('end-desc').textContent =
+        'Jon Rod breached all three sectors, reached the City Center Safe Zone, and saved humanity from the horde!';
+      document.getElementById('end-level').textContent = '3 / 3';
+      document.getElementById('end-citizens').textContent = state.totalRescued;
+      document.getElementById('end-kills').textContent = state.totalKills;
+      document.getElementById('end-score').textContent = state.score.toLocaleString();
+      screenEnd.classList.remove('hidden');
+    } else {
+      state.mode = 'levelComplete';
+      hudEl.style.display = 'none';
+      const nextLvl = LEVELS[state.levelIdx + 1];
+      document.getElementById('level-complete-heading').textContent =
+        `LEVEL ${state.levelIdx + 1} CLEARED!`;
+      document.getElementById('level-complete-desc').textContent =
+        `Next Sector: ${nextLvl.name}. ${nextLvl.introNote}`;
+      document.getElementById('lc-time').textContent = formatTime(state.timeLeft);
+      document.getElementById('lc-citizens').textContent =
+        `${state.levelRescued} / ${LEVELS[state.levelIdx].citizens}`;
+      document.getElementById('lc-kills').textContent = state.levelKills;
+      document.getElementById('lc-score').textContent = state.score.toLocaleString();
+      screenLevel.classList.remove('hidden');
+    }
+  }
+
+  function triggerGameOver(reason) {
+    state.mode = 'gameOver';
+    sfx.setHealingHum(false, false);
+    hudEl.style.display = 'none';
+    healBorderEl.classList.remove('active');
+
+    document.getElementById('end-subtitle').textContent = 'Mission Failed';
+    document.getElementById('end-subtitle').style.color = '#ff3b4e';
+    document.getElementById('end-title').textContent = 'GAME OVER';
+    document.getElementById('end-desc').textContent = reason;
+    document.getElementById('end-level').textContent = `${state.levelIdx + 1} / 3`;
+    document.getElementById('end-citizens').textContent = state.totalRescued;
+    document.getElementById('end-kills').textContent = state.totalKills;
+    document.getElementById('end-score').textContent = state.score.toLocaleString();
+    screenEnd.classList.remove('hidden');
+  }
+
+  // =========================================================================
+  // COLLISION HELPER
+  // =========================================================================
+  function collidesWithObstacle(x, z, radius) {
+    if (state.y > 0.95) return false; // jumping clears low wreckage and concrete barriers
+    for (let i = 0; i < obstacles.length; i++) {
+      const ob = obstacles[i];
+      if (x + radius > ob.minX && x - radius < ob.maxX &&
+          z + radius > ob.minZ && z - radius < ob.maxZ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // =========================================================================
+  // HERO 3-STATE PROCEDURAL ANIMATION
+  // =========================================================================
+  function updateHeroVisuals(dt, elapsed, isMoving) {
+    const targetMorph = state.targetForm === 'humanoid' ? 1.0 : 0.0;
+    if (state.morph !== targetMorph) {
+      const step = dt / TRANSFORM_DURATION;
+      if (state.morph < targetMorph) {
+        state.morph = Math.min(1.0, state.morph + step);
+      } else {
+        state.morph = Math.max(0.0, state.morph - step);
+      }
+      if (state.morph === targetMorph) {
+        state.isTransforming = false;
+      }
+    }
+
+    const m = state.morph;
+    const ease = m * m * (3 - 2 * m);
+
+    hero.root.position.set(state.px, 0, state.pz);
+    hero.root.rotation.y = state.facingYaw;
+
+    const rodVisibility = 1.0 - THREE.MathUtils.smoothstep(ease, 0.35, 0.85);
+    hero.rodsGroup.visible = rodVisibility > 0.01;
+    if (hero.rodsGroup.visible) {
+      const hoverY = 0.55 + Math.sin(elapsed * 4.2) * 0.08;
+      const liftY = THREE.MathUtils.lerp(hoverY, 1.15, ease);
+      const spreadX = THREE.MathUtils.lerp(0.35, 0.16, ease);
+      const pitchX = THREE.MathUtils.lerp(Math.PI / 2, 0.0, Math.min(1, ease * 1.45));
+      const spinY = ease * Math.PI * 2.5;
+
+      hero.rodsGroup.rotation.y = spinY;
+      hero.rodL.position.set(-spreadX, liftY, 0);
+      hero.rodR.position.set(spreadX, liftY, 0);
+      hero.rodL.rotation.x = pitchX;
+      hero.rodR.rotation.x = pitchX;
+      hero.rodL.scale.setScalar(Math.max(0.01, rodVisibility));
+      hero.rodR.scale.setScalar(Math.max(0.01, rodVisibility));
+
+      const auraPulse = 0.92 + Math.sin(elapsed * 5.0) * 0.12;
+      hero.auraRing1.scale.setScalar(auraPulse * (1.0 - ease * 0.6));
+      hero.auraRing1.rotation.z = elapsed * 1.4;
+      hero.auraDisc.scale.setScalar(auraPulse * (1.0 - ease * 0.6));
+    }
+
+    hero.healLight.intensity = (1.0 - ease) * (2.6 + Math.sin(elapsed * 6.0) * 0.8);
+
+    const humanScale = THREE.MathUtils.smoothstep(ease, 0.15, 0.95);
+    hero.humanGroup.visible = humanScale > 0.01;
+    if (hero.humanGroup.visible) {
+      hero.humanGroup.scale.set(
+        THREE.MathUtils.lerp(0.25, 1.0, humanScale),
+        THREE.MathUtils.lerp(0.45, 1.0, humanScale),
+        THREE.MathUtils.lerp(0.25, 1.0, humanScale)
+      );
+      hero.humanGroup.rotation.y = (1.0 - ease) * Math.PI * 2.0;
+
+      if (isMoving && !state.isTransforming) {
+        state.runCycle += dt * 11.5;
+        const swing = Math.sin(state.runCycle);
+        hero.legL.rotation.x = swing * 0.72;
+        hero.legR.rotation.x = -swing * 0.72;
+        hero.armL.rotation.x = -swing * 0.68;
+        hero.armR.rotation.x = swing * 0.68;
+        hero.humanGroup.position.y = Math.abs(Math.cos(state.runCycle)) * 0.11;
+        hero.headPivot.rotation.z = Math.sin(state.runCycle * 0.5) * 0.06;
+      } else {
+        const breath = Math.sin(elapsed * 3.0) * 0.04;
+        hero.legL.rotation.x *= Math.exp(-12 * dt);
+        hero.legR.rotation.x *= Math.exp(-12 * dt);
+        hero.armL.rotation.x = THREE.MathUtils.lerp(hero.armL.rotation.x, breath, 0.15);
+        hero.armR.rotation.x = THREE.MathUtils.lerp(hero.armR.rotation.x, -breath, 0.15);
+        hero.humanGroup.position.y = THREE.MathUtils.lerp(hero.humanGroup.position.y, breath * 0.4, 0.15);
+        hero.headPivot.rotation.z *= Math.exp(-9.75 * dt);
+      }
+    }
+
+    if (state.invulnTimer > 0) {
+      hero.humanGroup.visible = hero.humanGroup.visible && (Math.floor(state.invulnTimer * 18) % 2 === 0);
+    }
+  }
+
+  // =========================================================================
+  // MAIN SIMULATION TICK
+  // =========================================================================
+  function updateSimulation(dt, elapsed) {
+    state.timeLeft -= dt;
+    if (state.timeLeft <= 0) {
+      state.timeLeft = 0;
+      updateHUD();
+      triggerGameOver('The 5:00 extraction countdown expired before you reached the Safe Zone.');
+      return;
+    }
+
+    if (state.charges < MAX_CHARGES) {
+      state.chargeTimer += dt;
+      if (state.chargeTimer >= CHARGE_RECHARGE_SEC) {
+        state.chargeTimer -= CHARGE_RECHARGE_SEC;
+        state.charges += 1;
+        showToast('Explosion Charge Recharged!', 'info');
+      }
+    } else {
+      state.chargeTimer = 0;
+    }
+
+    let inFwd = 0;
+    let inLat = 0;
+    if (keys['KeyW'] || keys['ArrowUp']) inFwd += 1;
+    if (keys['KeyS'] || keys['ArrowDown']) inFwd -= 1;
+    if (keys['KeyA'] || keys['ArrowLeft']) inLat -= 1;
+    if (keys['KeyD'] || keys['ArrowRight']) inLat += 1;
+
+    const isHuman = state.targetForm === 'humanoid';
+    const fwdSpd = isHuman ? HUMANOID_SPEED_FWD : TWOROD_SPEED_FWD;
+    const backSpd = isHuman ? HUMANOID_SPEED_BACK : TWOROD_SPEED_BACK;
+    const latSpd = isHuman ? HUMANOID_SPEED_LAT : TWOROD_SPEED_LAT;
+    const morphSlow = state.isTransforming ? 0.65 : 1.0;
+
+    const vx = inLat * latSpd * morphSlow;
+    const vz = (inFwd >= 0 ? -inFwd * fwdSpd : -inFwd * backSpd) * morphSlow;
+
+    const prevX = state.px;
+    const prevZ = state.pz;
+
+    const playerRadius = 0.56;
+    const tryX = THREE.MathUtils.clamp(state.px + vx * dt, -PLAYER_BOUND_X, PLAYER_BOUND_X);
+    if (!collidesWithObstacle(tryX, state.pz, playerRadius)) {
+      state.px = tryX;
+    }
+
+    const tryZ = THREE.MathUtils.clamp(state.pz + vz * dt, -HIGHWAY_LENGTH - 3, 4);
+    if (!collidesWithObstacle(state.px, tryZ, playerRadius)) {
+      state.pz = tryZ;
+    }
+
+    const movedDist = Math.hypot(state.px - prevX, state.pz - prevZ);
+    const isMoving = movedDist > 0.002;
+    state.currentSpeedMpm = (movedDist / Math.max(dt, 0.001)) * 60;
+
+    if (isMoving) {
+      const targetYaw = Math.atan2(state.px - prevX, state.pz - prevZ);
+      let diff = targetYaw - state.facingYaw;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      state.facingYaw += diff * (1 - Math.exp(-11 * dt));
+    }
+
+    const inTwoRodStealth = state.targetForm === 'tworod' && !state.isTransforming;
+    if (inTwoRodStealth) {
+      const needsHeal = state.hp < state.maxHp;
+      if (needsHeal) {
+        state.hp = Math.min(state.maxHp, state.hp + HEAL_PER_SECOND * dt);
+      }
+      sfx.setHealingHum(true, needsHeal);
+    } else {
+      sfx.setHealingHum(false, false);
+    }
+
+    if (state.invulnTimer > 0) state.invulnTimer = Math.max(0, state.invulnTimer - dt);
+
+    updateHeroVisuals(dt, elapsed, isMoving);
+
+    // Citizens
+    for (const c of citizens) {
+      if (c.rescued) {
+        if (c.rescueAnim < 1.0) {
+          c.rescueAnim += dt * 1.8;
+          c.mesh.position.y = c.rescueAnim * 6.0;
+          c.mesh.rotation.y += dt * 8.0;
+          c.mesh.scale.setScalar(Math.max(0.01, 1.0 - c.rescueAnim));
+          if (c.rescueAnim >= 1.0) c.mesh.visible = false;
+        }
+        continue;
+      }
+
+      const wave = Math.sin(elapsed * 7.5 + c.phase);
+      c.armL.rotation.z = 2.45 + wave * 0.42;
+      c.armR.rotation.z = -2.45 - wave * 0.42;
+      c.ring.scale.setScalar(1.0 + Math.sin(elapsed * 4.5 + c.phase) * 0.14);
+
+      const dist = Math.hypot(c.mesh.position.x - state.px, c.mesh.position.z - state.pz);
+      if (dist <= RESCUE_RADIUS) {
+        if (state.targetForm === 'humanoid' && !state.isTransforming) {
+          c.rescued = true;
+          state.levelRescued += 1;
+          state.totalRescued += 1;
+          state.score += 250;
+          const rewardCoins=10+state.levelIdx;profile.coins+=rewardCoins;state.coinsRun+=rewardCoins;state.coinsEarned+=rewardCoins;saveProfile();showToast(`+${rewardCoins} COINS`,'good');
+          if (state.charges < MAX_CHARGES) {
+            state.charges += 1;
+            showToast('Citizen Rescued! +250 & +1 Charge', 'good');
+          } else {
+            showToast('Citizen Rescued! +250 Bonus', 'good');
+          }
+          sfx.playRescue();
+          spawnSparks(new THREE.Vector3(c.mesh.position.x, 1.4, c.mesh.position.z), 22, 0x42ff9e, 7.0, 0.65);
+        }
+      }
+    }
+
+    // Zombies
+    const detectPlayer = state.targetForm === 'humanoid' && !state.isTransforming;
+
+    for (const z of zombies) {
+      if (!z.alive) continue;
+
+      const zx = z.mesh.position.x;
+      const zz = z.mesh.position.z;
+      const dx = state.px - zx;
+      const dz = state.pz - zz;
+      const distSq = dx * dx + dz * dz;
+
+      if (distSq > 9025) continue;
+
+      const dist = Math.sqrt(distSq);
+
+      if (z.stunTimer > 0) {
+        z.stunTimer -= dt;
+        continue;
+      }
+
+      let moveX = 0;
+      let moveZ = 0;
+      let speed = z.wanderSpeed;
+      let isChasing = false;
+
+      if (detectPlayer && dist < 34) {
+        isChasing = true;
+        speed = z.chaseSpeed;
+        const angle = Math.atan2(dx, dz);
+        let diff = angle - z.mesh.rotation.y;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        z.mesh.rotation.y += diff * (1 - Math.exp(-7.5 * dt));
+        moveX = (dx / Math.max(0.01, dist)) * speed;
+        moveZ = (dz / Math.max(0.01, dist)) * speed;
+      } else {
+        z.wanderTimer -= dt;
+        if (z.wanderTimer <= 0) {
+          z.wanderTimer = 1.6 + Math.random() * 2.8;
+          z.wanderAngle = Math.random() * Math.PI * 2;
+        }
+        let diff = z.wanderAngle - z.mesh.rotation.y;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        z.mesh.rotation.y += diff * (1 - Math.exp(-3.0 * dt));
+        moveX = Math.sin(z.mesh.rotation.y) * speed;
+        moveZ = Math.cos(z.mesh.rotation.y) * speed;
+      }
+
+      const nx = THREE.MathUtils.clamp(zx + moveX * dt, -PLAYER_BOUND_X, PLAYER_BOUND_X);
+      const nz = THREE.MathUtils.clamp(zz + moveZ * dt, -HIGHWAY_LENGTH + 5, 2);
+
+      if (!collidesWithObstacle(nx, zz, 0.55)) {
+        z.mesh.position.x = nx;
+      } else if (!isChasing) {
+        z.wanderAngle += Math.PI * 0.65;
+      }
+      if (!collidesWithObstacle(z.mesh.position.x, nz, 0.55)) {
+        z.mesh.position.z = nz;
+      } else if (!isChasing) {
+        z.wanderAngle += Math.PI * 0.65;
+      }
+
+      z.animPhase += dt * (isChasing ? (z.type === 'runner' ? 13.0 : 8.5) : 4.2);
+      const sway = Math.sin(z.animPhase);
+      z.legL.rotation.x = sway * 0.55;
+      z.legR.rotation.x = -sway * 0.55;
+      z.armL.rotation.x = Math.PI * 0.42 + sway * 0.22;
+      z.armR.rotation.x = Math.PI * 0.42 - sway * 0.22;
+      z.mesh.position.y = Math.abs(Math.cos(z.animPhase)) * (isChasing ? 0.08 : 0.03);
+
+      if (detectPlayer && state.invulnTimer <= 0 && dist < z.hitRadius + 0.48) {
+        // Contact hits have a generous cooldown and capped damage so a single
+        // crowded encounter cannot drain the entire health bar in seconds.
+        state.hp = Math.max(0, state.hp - Math.min(12, z.damage * 0.65));
+        state.invulnTimer = 1.1;
+        state.cameraShake = 0.35;
+        sfx.playZombieHit();
+
+        damageFlashEl.style.opacity = '1';
+        setTimeout(() => { damageFlashEl.style.opacity = '0'; }, 140);
+
+        if (state.hp <= 0) {
+          state.hp = 0;
+          updateHUD();
+          triggerDeath('Overwhelmed by the zombie horde. Shift into Two-Rod Form to evade the horde.');
+          return;
+        }
+      }
+    }
+
+    if (state.pz <= -HIGHWAY_LENGTH + 1.5) {
+      finishLevel();
+      return;
+    }
+
+    safeZoneBeacons.forEach((b, i) => {
+      if (i < 2) b.scale.setScalar(1.0 + Math.sin(elapsed * 6 + i) * 0.2);
+      else b.material.opacity = 0.16 + Math.sin(elapsed * 4) * 0.08;
+    });
+
+    if (skyMesh) skyMesh.position.set(state.px, 0, state.pz);
+    if (sunDisc) sunDisc.position.set(state.px * 0.2, 46, state.pz - 250);
+
+    sunLight.position.set(state.px + 18, 28, state.pz - 24);
+    sunLight.target.position.set(state.px, 0, state.pz - 6);
+
+    if (ambientAsh) {
+      const posAttr = ambientAsh.geometry.attributes.position;
+      for (let i = 0; i < posAttr.count; i++) {
+        let ay = posAttr.getY(i) - dt * 0.8;
+        let az = posAttr.getZ(i) + dt * 2.2;
+        if (ay < 0) ay = 14;
+        if (az > 35) az = -35;
+        posAttr.setY(i, ay);
+        posAttr.setZ(i, az);
+      }
+      posAttr.needsUpdate = true;
+      ambientAsh.position.set(state.px, 0, state.pz - 12);
+    }
+
+    updateHUD();
+  }
+
+  function updateFXAndCamera(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.age += dt;
+      if (p.age >= p.maxLife) {
+        fxGroup.remove(p.mesh);
+        particles.splice(i, 1);
+        continue;
+      }
+      p.vy -= p.gravity * dt;
+      p.mesh.position.x += p.vx * dt;
+      p.mesh.position.y = Math.max(0.05, p.mesh.position.y + p.vy * dt);
+      p.mesh.position.z += p.vz * dt;
+      p.mesh.rotation.x += dt * 7;
+      p.mesh.rotation.y += dt * 5;
+      const s = 1.0 - p.age / p.maxLife;
+      p.mesh.scale.setScalar(Math.max(0.01, s));
+    }
+
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+      const sw = shockwaves[i];
+      sw.age += dt;
+      const t = sw.age / sw.duration;
+      if (t >= 1.0) {
+        fxGroup.remove(sw.sphere);
+        fxGroup.remove(sw.ring);
+        fxGroup.remove(sw.light);
+        sw.sphere.geometry.dispose();
+        sw.sphere.material.dispose();
+        sw.ring.geometry.dispose();
+        sw.ring.material.dispose();
+        shockwaves.splice(i, 1);
+        continue;
+      }
+      const easeOut = 1.0 - Math.pow(1.0 - t, 3);
+      const r = 0.6 + easeOut * sw.maxRadius;
+      sw.sphere.scale.setScalar(r);
+      sw.sphere.material.opacity = (1.0 - t) * 0.65;
+      sw.ring.scale.setScalar(r * 1.08);
+      sw.ring.material.opacity = (1.0 - t) * 0.9;
+      sw.light.intensity = (1.0 - t) * 12;
+    }
+
+    const camHeight = state.targetForm === 'tworod' ? 3.8 : 4.6;
+    const camBack = state.targetForm === 'tworod' ? 6.6 : 7.8;
+    const desiredCamPos = new THREE.Vector3(
+      state.px * 0.72,
+      camHeight,
+      state.pz + camBack
+    );
+    camera.position.lerp(desiredCamPos, 1 - Math.exp(-6.5 * dt));
+
+    const targetFov = state.targetForm === 'humanoid' ? 64 : 58;
+    if (Math.abs(camera.fov - targetFov) > 0.05) {
+      camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 1 - Math.exp(-5 * dt));
+      camera.updateProjectionMatrix();
+    }
+
+    let shakeX = 0, shakeY = 0;
+    if (state.cameraShake > 0.005) {
+      shakeX = (Math.random() - 0.5) * state.cameraShake * 1.3;
+      shakeY = (Math.random() - 0.5) * state.cameraShake * 1.0;
+      state.cameraShake *= Math.pow(0.03, dt);
+    } else {
+      state.cameraShake = 0;
+    }
+
+    camera.position.x += shakeX;
+    camera.position.y += shakeY;
+    camera.lookAt(state.px * 0.85, 1.65, state.pz - 14.0);
+  }
+
+
+  // CrazyGames adapter: isolated from core simulation and safe when SDK is unavailable.
+  const profile={coins:0,blast:0,charge:0,storage:0};
+  function saveProfile(){try{localStorage.setItem('jonrod_profile',JSON.stringify(profile));}catch(_){}try{const d=window.CrazyGames?.SDK?.data;if(d?.setItem)d.setItem('jonrod_profile',JSON.stringify(profile));}catch(_){}}
+  class CrazySDKBridge{
+    constructor(){this.sdk=null;this.ready=false;this.local=true;this.adBusy=false;}
+    async init(){try{const sdk=window.CrazyGames?.SDK;if(!sdk||sdk.environment==='disabled')return;this.sdk=sdk;this.local=false;await sdk.init();this.ready=true;try{(sdk.game?.loadingStart||sdk.loadingStart)?.call(sdk.game||sdk);(sdk.game?.loadingStop||sdk.loadingStop)?.call(sdk.game||sdk);}catch(_){}const sync=()=>{try{const m=!!sdk.game?.settings?.muteAudio;sfx.setMuted(m);document.getElementById('btn-mute').textContent=m?'SFX: OFF':'SFX: ON';}catch(_){}};sync();try{sdk.game?.addSettingsChangeListener?.(sync);}catch(_){}}catch(_){this.local=true;this.ready=false;}}
+    call(n){try{if(this.ready){const fn=this.sdk?.game?.[n]||this.sdk?.[n];fn?.call(this.sdk.game||this.sdk);}}catch(_){}} start(){this.call('gameplayStart')} stop(){this.call('gameplayStop')} happy(){this.call('happytime')} clearBanners(){try{this.sdk?.banner?.clearAllBanners?.()}catch(_){}}
+    async ad(type,reward){if(this.adBusy)return false;this.adBusy=true;const active=state.mode==='playing';if(active){state.mode='adPaused';this.stop()}const muted=sfx.muted;sfx.setMuted(true);let ok=false;const done=()=>{sfx.setMuted(muted);if(active&&state.mode==='adPaused'){state.mode='playing';this.start()}this.adBusy=false};if(!this.ready||this.local){document.getElementById('ad-preview').classList.remove('hidden');await new Promise(r=>setTimeout(r,1500));document.getElementById('ad-preview').classList.add('hidden');ok=true;done();if(ok)reward?.();return ok;}try{await this.sdk.ad.requestAd(type,{adStarted:()=>this.stop(),adFinished:()=>{ok=true},adError:()=>{ok=false}})}catch(_){ok=false}done();if(ok)reward?.();return ok;}
+    midgame(){try{if(this.ready)this.sdk.ad.requestAd('midgame',{adStarted(){},adFinished(){},adError(){}})}catch(_){}}
+  }
+  const cgBridge=new CrazySDKBridge();
+  async function loadProfile(){try{const d=window.CrazyGames?.SDK?.data;if(d?.getItem){const v=await d.getItem('jonrod_profile');if(v)Object.assign(profile,typeof v==='string'?JSON.parse(v):v)}}catch(_){}try{Object.assign(profile,JSON.parse(localStorage.getItem('jonrod_profile')||'{}'))}catch(_){}profile.coins=Math.max(0,+profile.coins||0);profile.blast=Math.min(6,Math.max(0,+profile.blast||0));profile.charge=Math.min(6,Math.max(0,+profile.charge||0));profile.storage=Math.min(5,Math.max(0,+profile.storage||0));}
+  const shopCosts={blast:[30,55,85,120,165,220],charge:[35,65,100,140,185,240],storage:[40,80,130,190,260]};
+  function applyUpgrades(){EXPLOSION_RADIUS=11.5+profile.blast*1.5;CHARGE_RECHARGE_SEC=Math.max(6,15-profile.charge*1.5);MAX_CHARGES=Math.min(10,5+profile.storage);state.charges=Math.min(MAX_CHARGES,state.charges);}
+  function renderShop(){applyUpgrades();document.getElementById('shop-balance').textContent=profile.coins;const defs=[['blast','Blast Radius',EXPLOSION_RADIUS.toFixed(1)+'m',6,'+1.5m'],['charge','Charge Speed',CHARGE_RECHARGE_SEC.toFixed(1)+'s',6,'−1.5s'],['storage','Explode Storage',MAX_CHARGES+'/10 slots',5,'+1 slot']];document.getElementById('shop-items').innerHTML=defs.map(([k,n,v,max,desc])=>{const l=profile[k],c=shopCosts[k][l],m=l>=max;return `<div style="display:flex;justify-content:space-between;align-items:center;text-align:left;gap:10px;padding:12px;margin:8px 0;background:#ffffff0b;border-radius:9px"><div><b>${n}</b><div style="color:#aab6c6;font-size:12px">${v} · Level ${l}/${max} · ${desc}</div></div><button class="mini-btn" data-up="${k}" ${m||profile.coins<(c||0)?'disabled':''}>${m?(k==='storage'?'MAXED (10/10)':'MAXED'):'UPGRADE · '+c+' ◈'}</button></div>`}).join('');document.querySelectorAll('[data-up]').forEach(b=>b.onclick=()=>{const k=b.dataset.up,c=shopCosts[k][profile[k]];if(c==null||profile.coins<c)return;profile.coins-=c;profile[k]++;saveProfile();renderShop();applyUpgrades();updateHUD()});}
+  function openShop(){state.shopReturn=state.mode;state.mode='menu';cgBridge.stop();renderShop();document.getElementById('shop-modal').classList.remove('hidden');cgBridge.clearBanners();}
+  ['shop-start','shop-level','shop-end'].forEach(id=>document.getElementById(id).addEventListener('click',openShop));
+  document.getElementById('shop-close').onclick=()=>{document.getElementById('shop-modal').classList.add('hidden');state.mode=state.shopReturn==='playing'?'playing':state.shopReturn||'start';if(state.mode==='playing')cgBridge.start()};
+  function triggerJump(){if(state.mode!=='playing'||state.targetForm!=='humanoid'||state.isTransforming)return;state.jumpBuffer=0.12;if(state.grounded||(state.coyoteTimer||0)>0){state.vy=14.5;state.grounded=false;state.coyoteTimer=0;state.jumpBuffer=0;}}
+  function triggerDeath(reason){window.__jonrodLastDeathReason=String(reason||'Unknown');const reviveLead=document.querySelector('#revive-modal .lead');if(reviveLead)reviveLead.textContent=window.__jonrodLastDeathReason+' Restore 100% HP, 3 seconds invincibility and +2 charges.';if(state.reviveUsed){triggerGameOver(reason);return;}state.mode='revive';cgBridge.stop();hudEl.style.display='none';document.getElementById('revive-modal').classList.remove('hidden');let n=6;document.getElementById('revive-count').textContent=n;clearInterval(window.__reviveTimer);window.__reviveTimer=setInterval(()=>{n--;document.getElementById('revive-count').textContent=n;if(n<=0){clearInterval(window.__reviveTimer);giveUp()}},1000);document.getElementById('revive-ad').onclick=async()=>{clearInterval(window.__reviveTimer);const ok=await cgBridge.ad('rewarded',()=>{state.reviveUsed=true;state.hp=100;state.invulnTimer=3;state.charges=Math.min(MAX_CHARGES,state.charges+2);state.px=THREE.MathUtils.clamp(state.lastSolidX||0,-7.2,7.2);state.pz=state.lastSolidZ;state.y=0;state.vy=0;state.grounded=true;state.mode='playing';document.getElementById('revive-modal').classList.add('hidden');hudEl.style.display='block';cgBridge.start();showToast('REVIVED · +2 BLAST CHARGES','good')});if(!ok)showToast('Ad unavailable — retry or give up','warn')};document.getElementById('revive-skip').onclick=()=>{clearInterval(window.__reviveTimer);giveUp()};function giveUp(){document.getElementById('revive-modal').classList.add('hidden');triggerGameOver(reason)}}
+  function addDouble(hostId){const host=document.getElementById(hostId);host.innerHTML='';if(state.coinsEarned<=0)return;const b=document.createElement('button');b.className='btn-primary';b.style.margin='8px';b.textContent=`CLAIM 2X COINS (Watch Ad) · +${state.coinsEarned} ◈`;b.onclick=async()=>{if(b.dataset.claimed)return;b.disabled=true;const ok=await cgBridge.ad('rewarded',()=>{profile.coins+=state.coinsEarned;saveProfile();state.coinsEarned=0;b.dataset.claimed='1';b.textContent='2X COINS CLAIMED'});if(!ok)b.disabled=false};host.appendChild(b)}
+  function addBridgeCourse() {
+    const steel = new THREE.MeshStandardMaterial({ color: 0x586575, metalness: 0.82, roughness: 0.32 });
+    const deckSteel = new THREE.MeshStandardMaterial({ color: 0x414b59, metalness: 0.72, roughness: 0.48 });
+    const edgeSteel = new THREE.MeshStandardMaterial({ color: 0x263342, metalness: 0.78, roughness: 0.38 });
+    const glow = new THREE.MeshStandardMaterial({ color: 0xff9b38, metalness: 0.55, roughness: 0.3, emissive: 0xff4b08, emissiveIntensity: 1.25 });
+    const warning = new THREE.MeshStandardMaterial({ color: 0xffd05a, metalness: 0.25, roughness: 0.48, emissive: 0x8b3c05, emissiveIntensity: 0.45 });
+    const cable = new THREE.MeshStandardMaterial({ color: 0xffb36c, metalness: 0.78, roughness: 0.28 });
+
+    const temporaryMeters = [156, 164, 204, 212, 396, 404, 452, 460];
+    const gapMeters = [184, 436];
+    const tileHalfDepth = 2.9;
+    const gapHalfDepth = 2.5;
+    const bridgeSpans = [[140, 260], [380, 500]];
+    window.__tiles = [];
+    window.__gaps = gapMeters.map(m => -m);
+    window.__bridgeSupportSegments = [];
+    window.__bridgeGapIntervals = gapMeters.map(m => [m - gapHalfDepth, m + gapHalfDepth]);
+
+    const addDeckSegment = (from, to) => {
+      if (to - from < 0.08) return;
+      const length = to - from;
+      const mid = (from + to) * 0.5;
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(15.8, 0.42, length), deckSteel);
+      deck.position.set(0, -0.05, -mid);
+      deck.receiveShadow = true;
+      deck.castShadow = true;
+      worldGroup.add(deck);
+      // Recessed longitudinal edge girders and subtle amber safety strips.
+      for (const side of [-1, 1]) {
+        const girder = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.38, length), edgeSteel);
+        girder.position.set(side * 7.72, -0.18, -mid);
+        girder.castShadow = true;
+        worldGroup.add(girder);
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.055, length), warning);
+        strip.position.set(side * 7.48, 0.175, -mid);
+        worldGroup.add(strip);
+      }
+      // Cross-braces break up the long steel surface and make the bridge read as engineered structure.
+      for (let m = from + 3.5; m < to - 1.5; m += 8) {
+        const brace = new THREE.Mesh(new THREE.BoxGeometry(15.25, 0.055, 0.12), steel);
+        brace.position.set(0, 0.185, -m);
+        worldGroup.add(brace);
+      }
+      window.__bridgeSupportSegments.push({ from, to });
+    };
+
+    const addTemporaryTile = meter => {
+      const group = new THREE.Group();
+      group.position.set(0, 0, -meter);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(15.8, 0.32, tileHalfDepth * 2), glow);
+      top.castShadow = true;
+      top.receiveShadow = true;
+      group.add(top);
+      const frameMat = edgeSteel;
+      for (const side of [-1, 1]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.38, tileHalfDepth * 2 + 0.12), frameMat);
+        rail.position.set(side * 7.72, -0.02, 0);
+        group.add(rail);
+      }
+      for (const zSide of [-1, 1]) {
+        const lip = new THREE.Mesh(new THREE.BoxGeometry(15.55, 0.1, 0.16), warning);
+        lip.position.set(0, 0.19, zSide * (tileHalfDepth - 0.08));
+        group.add(lip);
+      }
+      // Four visible anchor bolts make each plate legible as a temporary bridge panel.
+      const boltGeo = new THREE.CylinderGeometry(0.095, 0.095, 0.08, 8);
+      for (const x of [-7.25, 7.25]) {
+        for (const z of [-2.45, 2.45]) {
+          const bolt = new THREE.Mesh(boltGeo, steel);
+          bolt.rotation.x = Math.PI / 2;
+          bolt.position.set(x, 0.19, z);
+          group.add(bolt);
+        }
+      }
+      worldGroup.add(group);
+      window.__tiles.push({
+        mesh: group,
+        z: -meter,
+        meter,
+        from: meter - tileHalfDepth,
+        to: meter + tileHalfDepth,
+        t: 0,
+        active: false,
+        collapsed: false,
+        baseY: 0
+      });
+    };
+
+    // Build the permanent deck around real holes. Temporary panels are the only support
+    // inside their cut-outs; when one drops, the player has no invisible floor beneath it.
+    for (const [a, b] of bridgeSpans) {
+      const cuts = [];
+      for (const m of temporaryMeters) {
+        if (m > a && m < b) cuts.push({ from: m - tileHalfDepth, to: m + tileHalfDepth, type: 'tile', meter: m });
+      }
+      for (const m of gapMeters) {
+        if (m > a && m < b) cuts.push({ from: m - gapHalfDepth, to: m + gapHalfDepth, type: 'gap', meter: m });
+      }
+      cuts.sort((x, y) => x.from - y.from);
+      let cursor = a;
+      for (const cut of cuts) {
+        addDeckSegment(cursor, cut.from);
+        if (cut.type === 'tile') addTemporaryTile(cut.meter);
+        cursor = Math.max(cursor, cut.to);
+      }
+      addDeckSegment(cursor, b);
+
+      const mid = -(a + b) * 0.5;
+      const abyss = new THREE.Mesh(
+        new THREE.BoxGeometry(100, 2, b - a + 16),
+        new THREE.MeshStandardMaterial({ color: 0x110d20, emissive: 0x32104d, emissiveIntensity: 0.8, roughness: 0.95 })
+      );
+      abyss.position.set(0, -28, mid);
+      worldGroup.add(abyss);
+
+      for (const side of [-1, 1]) {
+        for (let m = a; m <= b; m += 24) {
+          const tower = new THREE.Mesh(new THREE.BoxGeometry(0.68, 23, 0.82), steel);
+          tower.position.set(side * 9, -2, -m);
+          tower.castShadow = true;
+          worldGroup.add(tower);
+        }
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.15, b - a), cable);
+        rail.position.set(side * 8, 0.82, mid);
+        rail.castShadow = true;
+        worldGroup.add(rail);
+      }
+      for (let m = a + 8; m < b; m += 16) {
+        const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(16.2, 0.42, 0.55), steel);
+        crossBeam.position.set(0, -0.44, -m);
+        crossBeam.castShadow = true;
+        worldGroup.add(crossBeam);
+      }
+    }
+
+    // Bright warning lips frame the intentional open gaps.
+    for (const m of gapMeters) {
+      for (const side of [-1, 1]) {
+        const lip = new THREE.Mesh(new THREE.BoxGeometry(15.6, 0.12, 0.18), warning);
+        lip.position.set(0, 0.19, -(m + side * (gapHalfDepth + 0.02)));
+        worldGroup.add(lip);
+      }
+    }
+
+    window.__beams = [];
+    for (const m of [105, 278, 350, 526]) {
+      const q = new THREE.Mesh(
+        new THREE.BoxGeometry(17, 0.22, 0.35),
+        new THREE.MeshStandardMaterial({ color: 0xff3030, emissive: 0xff0018, emissiveIntensity: 2.1, metalness: 0.3 })
+      );
+      q.position.set(0, 1, -m);
+      worldGroup.add(q);
+      window.__beams.push({ mesh: q, z: -m, p: Math.random() * 6 });
+    }
+  }
+  const baseBuildLevel=buildLevel;buildLevel=function(i){baseBuildLevel(i);addBridgeCourse();applyUpgrades()};
+  function hasBridgeSupportAt(x, z) {
+    const distance = -z;
+    const inRoad = (distance >= -10 && distance <= 140) ||
+                    (distance >= 260 && distance <= 380) ||
+                    (distance >= 500 && distance <= HIGHWAY_LENGTH + 20);
+    if (inRoad && Math.abs(x) <= ROAD_HALF_WIDTH + 0.35) return true;
+
+    const inBridgeSpan = (distance >= 140 && distance <= 260) || (distance >= 380 && distance <= 500);
+    if (!inBridgeSpan || Math.abs(x) > 8.25) return false;
+
+    // A temporary panel takes priority over the permanent-deck lookup. Once it drops,
+    // its footprint becomes a real hole even if nearby deck geometry is visible.
+    const tile = (window.__tiles || []).find(q => distance >= q.from - 0.02 && distance <= q.to + 0.02);
+    if (tile) return !tile.collapsed && tile.t < 1.1 && tile.mesh.visible && tile.mesh.position.y > -0.2;
+
+    const inGap = (window.__bridgeGapIntervals || []).some(([from, to]) => distance >= from && distance <= to);
+    if (inGap) return false;
+    return (window.__bridgeSupportSegments || []).some(segment => distance >= segment.from && distance <= segment.to);
+  }
+
+  const baseUpdate = updateSimulation;
+  updateSimulation = function (dt, t) {
+    if (state.mode !== 'playing') return;
+    dt = Math.max(0, Math.min(Number.isFinite(dt) ? dt : 0, 0.05));
+    state.jumpBuffer = Math.max(0, (state.jumpBuffer || 0) - dt);
+
+    if (state.targetForm === 'tworod') {
+      // Two-Rod Form is a deliberate hover movement mode and can glide across open spans.
+      state.y = 0.22;
+      state.vy = 0;
+      state.grounded = true;
+      state.coyoteTimer = 0;
+      state.jumpBuffer = 0;
+    } else {
+      if (!state.grounded) {
+        state.vy -= 26 * dt;
+        state.y += state.vy * dt;
+        if (state.y <= 0 && state.y >= -0.35 && hasBridgeSupportAt(state.px, state.pz)) {
+          state.y = 0;
+          state.vy = 0;
+          state.grounded = true;
+        }
+      }
+      state.coyoteTimer = state.grounded ? 0.12 : Math.max(0, (state.coyoteTimer || 0) - dt);
+      if (state.jumpBuffer > 0 && state.coyoteTimer > 0 && state.targetForm === 'humanoid' && !state.isTransforming) {
+        state.vy = 14.5;
+        state.grounded = false;
+        state.coyoteTimer = 0;
+        state.jumpBuffer = 0;
+      }
+    }
+
+    baseUpdate(dt, t);
+    if (state.mode !== 'playing') return;
+
+    // Stepping on a glowing plate arms its collapse timer. It remains solid briefly,
+    // shakes to warn the player, then drops away and removes its collision support.
+    for (const q of window.__tiles || []) {
+      const onPlate = state.targetForm === 'humanoid' && !state.isTransforming &&
+                      state.grounded && state.y <= 0.35 &&
+                      Math.abs(state.pz - q.z) <= 2.95 && Math.abs(state.px) <= 7.9;
+      if (onPlate && !q.active && !q.collapsed) {
+        q.active = true;
+        q.t = 0;
+        q.baseY = q.mesh.position.y;
+        showToast('TEMPORARY PLATFORM! KEEP MOVING!', 'warn');
+      }
+      if (q.active) {
+        q.t += dt;
+        if (q.t < 1.1) {
+          const shake = Math.max(0, q.t - 0.22) * 0.035;
+          q.mesh.rotation.z = Math.sin(q.t * 42) * shake;
+          q.mesh.position.y = q.baseY + Math.sin(q.t * 34) * shake * 0.7;
+        } else {
+          q.collapsed = true;
+          q.mesh.rotation.z = 0;
+          q.mesh.position.y = q.baseY - Math.min(28, (q.t - 1.1) * 18);
+          if (q.t > 2.7) q.mesh.visible = false;
+        }
+      }
+    }
+
+    // Check support after horizontal movement and platform updates. This is the key
+    // fix: the character is no longer kept grounded over empty bridge space.
+    if (state.targetForm === 'humanoid') {
+      const supported = hasBridgeSupportAt(state.px, state.pz);
+      if (state.grounded && state.y <= 0.35 && !supported) {
+        state.grounded = false;
+        state.coyoteTimer = 0;
+        state.vy = Math.min(state.vy || 0, -1.0);
+      } else if (!state.grounded && state.y <= 0 && state.y >= -0.35 && supported) {
+        state.y = 0;
+        state.vy = 0;
+        state.grounded = true;
+      }
+    }
+
+    // Sweeping beams remain avoidable by jumping or using Two-Rod Form.
+    for (const h of window.__beams || []) {
+      h.mesh.position.y = 1.05 + Math.sin(t * 2.2 + h.p) * 0.65;
+      if (Math.abs(state.pz - h.z) < 1 && Math.abs(state.px) < 8 && state.y < 0.9 &&
+          state.targetForm !== 'tworod' && state.invulnTimer <= 0) {
+        state.hp = Math.max(0, state.hp - 12);
+        state.invulnTimer = 1.05;
+        showToast('HAZARD HIT · JUMP OR SHIFT', 'warn');
+        if (state.hp <= 0) {
+          triggerDeath('Caught by a moving laser / flame beam.');
+          return;
+        }
+      }
+    }
+
+    if (!Number.isFinite(state.y) || state.y < -6) {
+      triggerDeath('Fell through a collapsed bridge platform or open bridge gap.');
+      return;
+    }
+
+    if (state.pz <= 0 && state.pz >= -HIGHWAY_LENGTH + 2 && hasBridgeSupportAt(state.px, state.pz)) {
+      state.lastSolidZ = state.pz;
+      state.lastSolidX = state.px;
+    }
+    hero.root.position.y = state.y;
+  };
+  window.addEventListener('mousedown',e=>{if(e.button===0&&state.mode==='playing'&&!e.target.closest('button'))triggerExplosion()});window.addEventListener('wheel',e=>e.preventDefault(),{passive:false});
+  window.addEventListener('load',async()=>{await cgBridge.init();await loadProfile();applyUpgrades();updateHUD()});
+  const baseStart=startLevel;startLevel=function(...a){cgBridge.clearBanners();baseStart(...a);state.invulnTimer=Math.max(state.invulnTimer,2.0);applyUpgrades();cgBridge.start()};
+  const basePause=togglePause;togglePause=function(){basePause();if(state.mode==='playing')cgBridge.start();else cgBridge.stop()};
+  const baseFinish=finishLevel;finishLevel=function(){cgBridge.stop();cgBridge.happy();baseFinish();addDouble('double-level');addDouble('double-end')};
+  const baseOver=triggerGameOver;triggerGameOver=function(r){cgBridge.stop();baseOver(r);addDouble('double-end')};
+  document.getElementById('btn-next-level').addEventListener('click',()=>cgBridge.midgame());document.getElementById('btn-play-again').addEventListener('click',()=>cgBridge.midgame());
+  window.addEventListener('keydown',e=>{if(e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault();},{passive:false});
+
+  // =========================================================================
+  // INPUT & BUTTON EVENT LISTENERS
+  // =========================================================================
+  window.addEventListener('keydown', (e) => {
+    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+      e.preventDefault();
+    }
+    const wasDown = keys[e.code];
+    keys[e.code] = true;
+
+    if (!wasDown) {
+      if (e.code === 'KeyP') {
+        if (state.mode === 'playing' || state.mode === 'paused') togglePause();
+      } else if (state.mode === 'playing') {
+        if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyT') {
+          triggerTransform();
+        } else if (e.code === 'Space') {
+          triggerJump();
+        } else if (e.code === 'KeyE' || e.code === 'KeyF') {
+          triggerExplosion();
+        }
+      }
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    keys[e.code] = false;
+  });
+
+  function clearHeldKeys(){Object.keys(keys).forEach(k=>{keys[k]=false;});}
+  window.addEventListener('blur',()=>{
+    clearHeldKeys();
+    if(state.mode==='playing')togglePause();
+  });
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden){
+      clearHeldKeys();
+      if(state.mode==='playing')togglePause();
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 900 ? 1.5 : 1.85));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  document.getElementById('btn-start').addEventListener('click', () => {
+    sfx.init();
+    startLevel(0, true);
+  });
+  document.getElementById('btn-pause').addEventListener('click', () => togglePause());
+  document.getElementById('btn-resume').addEventListener('click', () => togglePause());
+  document.getElementById('btn-restart-pause').addEventListener('click', () => {
+    sfx.init();
+    startLevel(state.levelIdx, state.levelIdx === 0);
+  });
+  document.getElementById('btn-next-level').addEventListener('click', () => {
+    sfx.init();
+    startLevel(state.levelIdx + 1, false);
+  });
+  document.getElementById('btn-play-again').addEventListener('click', () => {
+    sfx.init();
+    startLevel(0, true);
+  });
+
+  const muteBtn = document.getElementById('btn-mute');
+  muteBtn.addEventListener('click', () => {
+    sfx.init();
+    sfx.setMuted(!sfx.muted);
+    muteBtn.textContent = sfx.muted ? 'SFX: OFF' : 'SFX: ON';
+  });
+
+  // =========================================================================
+  // INITIAL BACKGROUND PREVIEW & MAIN ANIMATION LOOP
+  // =========================================================================
+  buildLevel(0);
+  camera.position.set(0, 4.6, 8.0);
+  camera.lookAt(0, 1.8, -14);
+
+  const clock = new THREE.Clock();
+
+  function animate() {
+    requestAnimationFrame(animate);
+    const dt = Math.min(clock.getDelta(), 0.05);
+    const elapsed = clock.elapsedTime;
+
+    if (state.mode === 'playing') {
+      updateSimulation(dt, elapsed);
+      updateFXAndCamera(dt);
+    } else if (state.mode === 'start') {
+      updateHeroVisuals(dt, elapsed, false);
+      camera.position.x = Math.sin(elapsed * 0.35) * 4.2;
+      camera.position.y = 4.2 + Math.sin(elapsed * 0.5) * 0.4;
+      camera.position.z = 7.8;
+      camera.lookAt(0, 1.6, -16);
+      if (skyMesh) skyMesh.position.set(0, 0, 0);
+      if (sunDisc) sunDisc.position.set(0, 46, -250);
+    } else {
+      updateFXAndCamera(dt);
+    }
+
+    renderer.render(scene, camera);
+  }
+
+  animate();
+})();
+}).catch((error) => {
+  console.error('Jon Rod could not start because Three.js failed to load:', error);
+  const panel = document.createElement('div');
+  panel.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;background:#090d14;color:#fff;font:600 16px/1.5 Segoe UI,Arial,sans-serif;text-align:center';
+  panel.innerHTML = '<div style="max-width:560px"><h2 style="color:#ff9b4a;margin:0 0 12px">3D engine could not load</h2><p style="color:#d6dde6">Connect to the internet and reload, or place the official Three.js r148.0 UMD file named <b>three.min.js</b> beside index.html.</p><button onclick="location.reload()" style="margin-top:12px;padding:12px 22px;border:0;border-radius:8px;background:#ff7137;color:#fff;font-weight:800;cursor:pointer">RELOAD GAME</button></div>';
+  document.body.appendChild(panel);
+});
+</script>
+</body>
+</html>
